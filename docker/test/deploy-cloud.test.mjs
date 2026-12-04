@@ -53,6 +53,11 @@ if (command === 'docker') {
     }
   } else if (args[0] === 'inspect') {
     output = state[args.at(-1).split('-')[0]];
+  } else if (args[0] === 'image' && args[1] === 'ls') {
+    const current = process.env.CURRENT;
+    output = ['forge-studio:release-' + current, 'forge-studio-web:release-' + current, 'forge-studio:release-old-1', 'forge-studio-web:release-old-1', 'forge-studio:ci-rollback', 'forge-studio:cloud', 'pgvector/pgvector:pg18'].join('\\n');
+  } else if (args[0] === 'image' && args[1] === 'rm') {
+    code = args.at(-1) === 'forge-studio:release-old-1' ? 1 : 0;
   } else if (args[0] === 'image') {
     output = args.includes('{{.Os}}/{{.Architecture}}') ? 'linux/amd64' : (args.at(-1).startsWith('forge-studio-web:') ? 'new-web' : 'new-app');
   } else if (args[0] === 'run') {
@@ -135,6 +140,7 @@ function trial(mode, id = release) {
           ...process.env,
           PATH: `${bin}:${process.env.PATH}`,
           CASE: mode,
+          CURRENT: id,
           CALLS: callsFile,
           STATE: stateFile,
         },
@@ -170,6 +176,10 @@ function trial(mode, id = release) {
 }
 const starts = (result) =>
   result.calls.filter((call) => call[0] === "docker" && call.includes("up"));
+const removedImages = (result) =>
+  result.calls
+    .filter((call) => call[0] === "docker" && call[1] === "image" && call[2] === "rm")
+    .map((call) => call.at(-1));
 
 test("healthy release backs up first, changes only app/web, and records success", () => {
   const result = trial("success");
@@ -201,6 +211,11 @@ test("healthy release backs up first, changes only app/web, and records success"
         !call.includes("credentials"),
     ),
   );
+  // Only older release tags go; a refused removal (image in use) is not a failure.
+  assert.deepEqual(removedImages(result), [
+    "forge-studio:release-old-1",
+    "forge-studio-web:release-old-1",
+  ]);
 });
 for (const mode of ["app", "web"])
   test(`${mode} startup failure restores both previous images`, () => {
@@ -215,6 +230,7 @@ for (const mode of ["app", "web"])
     assert.match(result.failureLog.text, /PRIVATE_CANARY app startup error/);
     assert.equal(result.failureLog.mode, 0o600);
     assert.match(result.stderr, /Failed app logs saved on the VM/);
+    assert.deepEqual(removedImages(result), []);
   });
 for (const mode of [
   "backup",
@@ -229,6 +245,7 @@ for (const mode of [
     assert.equal(result.failureLog, null);
     assert.notEqual(result.status, 0, result.stdout);
     assert.equal(starts(result).length, 0);
+    assert.equal(removedImages(result).length, 0);
     assert.deepEqual(
       [result.state.app, result.state.web, result.release],
       ["old-app", "old-web", null],

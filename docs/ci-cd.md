@@ -79,7 +79,7 @@ Disable future deployments by setting `CLOUD_DEPLOY_ENABLED=false`. This does no
 
 The immediate previous images are `forge-studio:ci-rollback` and `forge-studio-web:ci-rollback`. A failed deployment exits nonzero even after successful rollback. If rollback also fails, it prints an operator-attention message; inspect the transient unit's journal and the existing private backup. Do not restore a database dump automatically over newer user writes.
 
-The deployer consumes this run's transferred image archive after loading it. Docker images and verified private backups are retained; no image/volume prune or backup deletion runs automatically. Review disk usage and retention before enabling frequent releases. A failed preflight may leave its incoming bundle for inspection. Low disk space fails before changing running services.
+The deployer consumes this run's transferred image archive after loading it. After a healthy release it removes older `forge-studio:release-*` and `forge-studio-web:release-*` tags, keeping the new release and `ci-rollback`; app images are several GB and filled the 30 GB disk on 2026-12-04. Images still used by a container are not deleted. Volumes and verified private backups are never pruned or deleted automatically. A failed preflight may leave its incoming bundle for inspection. Low disk space fails before changing running services.
 
 ## Cost and evidence
 
