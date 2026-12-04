@@ -1,5 +1,13 @@
 # Current progress
 
+## Deploy no longer depends on the SSH session — 2026-12-04
+
+The deploy of `3032138` failed without changing production. The IAP SSH session dropped about two minutes in, but the VM unit kept running because systemd owned it. Its output was still piped to that dead session (`systemd-run --pipe`). When the backup helper printed its final line at 19:37, the write failed, the helper exited non-zero and the deploy stopped before swapping images. Production stayed on `cb22356`. The VM journal shows the unit exited with status 1; `systemctl show` had reported "success" only because `--collect` had already removed the unit.
+
+On `codex/deploy-detach`. `docker/deploy-remote.sh` now starts the unit with its output going to the VM journal and with `RemainAfterExit`. It polls the unit over short IAP sessions, tolerating dropped polls, then prints the journal and returns the real exit status. It never stops a running unit. The deploy job timeout rises from 60 to 90 minutes so the polling deadline (60 minutes) fits after build and upload.
+
+Verified: `docker/test/deploy-remote.test.mjs` 5/5 with a fake `gcloud`. It covers dropped polls on a successful run, a failed run's status and log, an unconfirmed start, a missing unit, lost contact, the deadline and release-id validation. `deploy-cloud.test.mjs` still passes 12/12.
+
 ## Deploy health wait — 2026-12-04
 
 The deploy of `de74f99` (DOCX export, PR #13) was rolled back. All services were listening within about 90 seconds, but the app container stayed in `health: starting` for the full 4-minute wait. The restored release was also briefly reported unhealthy, then passed its probes about 4 minutes after it started. The public route stayed healthy afterwards.
