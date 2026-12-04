@@ -15,7 +15,7 @@ import {
   type ReadinessState,
 } from "@resume-forge/shared-types";
 import { editorDocumentSchema } from "@resume-forge/shared-types";
-import { renderSavedResumePdf } from "./pdf.js";
+import { renderSavedResumeDocx, renderSavedResumePdf } from "./pdf.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { authorizePersonalScope } from "@resume-forge/access-policy";
@@ -109,6 +109,7 @@ export function createResumeUseCases(
   renderPdf = renderSavedResumePdf,
   providers?: AiProviders,
   atsClient?: AtsClient,
+  renderDocx = renderSavedResumeDocx,
 ) {
   function assertContext(context: ResumeServiceContext) {
     if (
@@ -758,10 +759,12 @@ export function createResumeUseCases(
     );
     return getResumeById(context, resumeId);
   }
-  async function downloadPdf(
+  /** Renders the exact current saved version; PDF and DOCX share one authorization/audit path. */
+  async function downloadExport(
     context: ResumeServiceContext,
     resumeId: string,
     version: number,
+    format: "pdf" | "docx",
   ) {
     if (
       !z.string().uuid().safeParse(resumeId).success ||
@@ -794,7 +797,9 @@ export function createResumeUseCases(
         "invalid_input",
         "Reopen and save this resume before downloading.",
       );
-    const bytes = await renderPdf(document.data);
+    const bytes = await (format === "pdf" ? renderPdf : renderDocx)(
+      document.data,
+    );
     // Rendering happens outside the transaction. Deletion, edits or expiry during
     // rendering must deny retrieval, without publishing a stale private artifact.
     await authorizeWorkspace(context, "resume.download");
@@ -819,8 +824,22 @@ export function createResumeUseCases(
     const title =
       document.data.title.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 100) ||
       "Resume";
-    return { bytes, fileName: `${title}-v${String(version)}.pdf`, version };
+    return {
+      bytes,
+      fileName: `${title}-v${String(version)}.${format}`,
+      version,
+    };
   }
+  const downloadPdf = (
+    context: ResumeServiceContext,
+    resumeId: string,
+    version: number,
+  ) => downloadExport(context, resumeId, version, "pdf");
+  const downloadDocx = (
+    context: ResumeServiceContext,
+    resumeId: string,
+    version: number,
+  ) => downloadExport(context, resumeId, version, "docx");
 
   /**
    * Downloads a resume in JSON, Markdown, Text, or HTML format with audit logging.
@@ -2422,6 +2441,7 @@ export function createResumeUseCases(
     removeResume,
     restoreResume,
     downloadPdf,
+    downloadDocx,
     downloadResume,
     listResumeVersions,
     cloneResume,

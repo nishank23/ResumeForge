@@ -350,30 +350,39 @@ test("owned editor persistence through client, gateway, service and restricted P
       },
     );
     await t.test(
-      "saved PDF traverses client/gateway/service; owner/version checks and private audit",
+      "saved PDF and DOCX traverse client/gateway/service; owner/version checks and private audit",
       async () => {
         saved = await a.load(saved.id);
-        const bytes = await a.download(saved.id, saved.currentVersion);
-        assert.equal(await bytes.slice(0, 5).text(), "%PDF-");
-        await assert.rejects(
-          b.download(saved.id, saved.currentVersion),
-          (e) => e.code === "not_found",
-        );
-        await assert.rejects(
-          a.download(saved.id, 1),
-          (e) => e.code === "revision_conflict",
-        );
-        for (const query of [
-          "version=0",
-          "version=3&version=3",
-          "version=3&token=private",
-          "",
+        for (const [format, magic] of [
+          ["pdf", "%PDF-"],
+          ["docx", "PK\u0003\u0004"],
         ]) {
-          const response = await app.request(
-            `/api/v1/resume/${saved.id}/pdf?${query}`,
-            { headers: { Authorization: "Bearer alice" } },
+          const bytes = await a.download(
+            saved.id,
+            saved.currentVersion,
+            format,
           );
-          assert.equal(response.status, 422);
+          assert.equal(await bytes.slice(0, magic.length).text(), magic);
+          await assert.rejects(
+            b.download(saved.id, saved.currentVersion, format),
+            (e) => e.code === "not_found",
+          );
+          await assert.rejects(
+            a.download(saved.id, 1, format),
+            (e) => e.code === "revision_conflict",
+          );
+          for (const query of [
+            "version=0",
+            "version=3&version=3",
+            "version=3&token=private",
+            "",
+          ]) {
+            const response = await app.request(
+              `/api/v1/resume/${saved.id}/${format}?${query}`,
+              { headers: { Authorization: "Bearer alice" } },
+            );
+            assert.equal(response.status, 422);
+          }
         }
         const events = await owner.auditOutbox.findMany();
         assert.ok(

@@ -16,6 +16,7 @@ import {
   type EditorDocument,
   type RichDocument,
 } from "@resume-forge/shared-types";
+import { formatDates, visibleSections } from "./resume-render-model.js";
 
 type RichList = Extract<
   RichDocument["content"][number],
@@ -72,34 +73,6 @@ const defaults: NonNullable<EditorDocument["appearance"]> = {
     body: { font: "Georgia", size: 13, lineHeight: 1.2, color: "#222222" },
   },
 };
-const months = [
-  "",
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-function dates(
-  d: EditorDocument["sections"][number]["entries"][number]["dates"],
-) {
-  const start = [!d.yearOnly && months[Number(d.startMonth)], d.startYear]
-    .filter(Boolean)
-    .join(" ");
-  const end = d.current
-    ? "Present"
-    : [!d.yearOnly && months[Number(d.endMonth)], d.endYear]
-        .filter(Boolean)
-        .join(" ");
-  return [start, end].filter(Boolean).join(" – ");
-}
 function plain(v: RichDocument | RichParagraph | RichList): string {
   return "content" in v
     ? (v.content ?? [])
@@ -253,37 +226,8 @@ export async function renderResumePdf(input: unknown): Promise<Buffer> {
         ]),
     ),
   );
-  const sections = draft.sections
-    .filter((s) => !s.hidden)
-    .map((s) => {
-      const entries = s.entries.filter(
-        (e) =>
-          !e.hidden &&
-          (e.title ||
-            e.subtitle ||
-            e.employmentType ||
-            e.fieldOfStudy ||
-            e.location ||
-            e.grade ||
-            plain(e.description).trim() ||
-            e.technologies ||
-            e.links.some((l) => l.url) ||
-            e.bullets.some((b) => !b.hidden && b.text)),
-      );
-      const groups = s.groups
-        .map((g) => ({
-          ...g,
-          items: g.items.filter((item) => !item.hidden && item.text),
-        }))
-        .filter((g) => g.items.length);
-      const languages = s.languages.filter((l) => !l.hidden && l.text);
-      if (
-        !plain(s.summary).trim() &&
-        !entries.length &&
-        !groups.length &&
-        !languages.length
-      )
-        return null;
+  const sections = visibleSections(draft).map(
+    ({ section: s, entries, groups, languages }) => {
       return h(
         View,
         { key: s.id, style: { marginBottom: px(a.sectionGap) } },
@@ -334,8 +278,8 @@ export async function renderResumePdf(input: unknown): Promise<Buffer> {
                   roles.heading,
                 ),
               ),
-              dates(e.dates)
-                ? text(dates(e.dates), {
+              formatDates(e.dates)
+                ? text(formatDates(e.dates), {
                     ...roles.body,
                     textAlign: "right",
                     maxWidth: "32%",
@@ -423,7 +367,8 @@ export async function renderResumePdf(input: unknown): Promise<Buffer> {
             )
           : null,
       );
-    });
+    },
+  );
   if (emitted.reduce((length, run) => length + run.text.length, 0) > 200_000)
     throw new Error("pdf_too_large");
   // Fail visibly for unsupported glyphs instead of silently dropping qualifications.

@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type HTMLAttributes,
@@ -10,7 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { cn } from "../../utils/cn";
-import { Button } from "./primitives";
+import { Button, type ButtonProps } from "./primitives";
 
 // ── Focus trap & restoration helper ───────────────────────────────────
 
@@ -350,6 +351,9 @@ export interface DropdownMenuProps {
   readonly items: readonly DropdownMenuItem[];
   readonly align?: "left" | "right";
   readonly className?: string;
+  /** Trigger appearance; an icon-only trigger still needs `ariaLabel`. */
+  readonly triggerVariant?: ButtonProps["variant"];
+  readonly triggerSize?: ButtonProps["size"];
 }
 
 export function DropdownMenu({
@@ -358,11 +362,24 @@ export function DropdownMenu({
   items,
   align = "right",
   className,
+  triggerVariant = "outline",
+  triggerSize = "sm",
 }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const [above, setAbove] = useState(false);
+
+  // Open upward when the menu would run past the viewport bottom and more room is above.
+  useLayoutEffect(() => {
+    if (!open || !menuRef.current || !triggerRef.current) return;
+    const trigger = triggerRef.current.getBoundingClientRect();
+    const below = window.innerHeight - trigger.bottom;
+    setAbove(
+      below < menuRef.current.offsetHeight + 8 && trigger.top > below,
+    );
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -418,8 +435,8 @@ export function DropdownMenu({
     >
       <Button
         ref={triggerRef}
-        variant="outline"
-        size="sm"
+        variant={triggerVariant}
+        size={triggerSize}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
@@ -436,7 +453,8 @@ export function DropdownMenu({
           role="menu"
           onKeyDown={handleMenuKeyDown}
           className={cn(
-            "absolute z-40 mt-1.5 w-56 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-lg rf-panel-transition",
+            "absolute z-40 w-56 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-lg rf-panel-transition",
+            above ? "bottom-full mb-1.5" : "mt-1.5",
             align === "right" ? "right-0" : "left-0",
           )}
         >

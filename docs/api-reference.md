@@ -34,6 +34,7 @@ All external paths below use the /api/v1 prefix. Current source: [gateway](../se
 | Gateway GET/PUT/DELETE | /resume/:id |
 | Gateway POST | /resume/:id/restore — undo tombstone; not saved-version restoration. |
 | Gateway GET | /resume/:id/pdf — current saved version stream. |
+| Gateway GET | /resume/:id/docx — same saved version as an editable Word file. |
 | Gateway GET/POST | /resume/:id/readability — private actual-PDF check. |
 | Gateway GET/POST | /resume/:id/ats-assessment — current JD-based Job fit. |
 | Gateway GET/POST, PUT preferences | /resume/:id/readiness and /resume/:id/readiness/preferences |
@@ -161,6 +162,8 @@ Document bodies are bounded to 2,000,000 bytes. Parse transport allows 15,000,00
 ### Enabled personal deletion and PDF transport — 2026-10-08
 
 Current local gateway routes are `/api/v1/resume/:id` DELETE with strict `{ expectedVersion: positiveInteger }`, `/api/v1/resume/:id/restore` POST with that same body, and `/api/v1/resume/:id/pdf?version=N` GET with exactly one positive bounded version query. Each requires authenticated personal workspace ownership; the workspace header is only a selector. DELETE tombstones the row and invalidates its artifact key; POST restores draft status with unchanged immutable content/version. Wrong owner/deleted reads return 404, stale versions 409, malformed input 422, unavailable rendering/audit 503. Deleted resources cannot save, download or be recreated by retrying creation. No physical purge is enabled.
+
+DOCX GET (`/api/v1/resume/:id/docx?version=N`) follows the same contract and limits and returns `application/vnd.openxmlformats-officedocument.wordprocessingml.document`; both exports share one two-worker render pool.
 
 PDF GET accepts only the current saved editor version, rechecks actor/resource/version after rendering, and captures a sanitized `resume.downloaded` event with the immutable version ID. It returns `application/pdf`, attachment filename, `X-Resume-Version`, `nosniff`, and `Cache-Control: no-store`. Errors remain JSON. The gateway exposes only those necessary attachment/version headers to the shell, strips upstream cookies, and preserves no-store. PDF transport timeout is 30 seconds; renderer timeout is 25 seconds. D12 authorizes resume-local contacts for this personal-owner stream; shared/contact-free variants stay unavailable. The older `/download` formats and broader planned table below are not enabled in the personal gateway. [Current export limits](archive/readme-history.md#delete-resumes-and-download-saved-pdfs--2026-10-08).
 

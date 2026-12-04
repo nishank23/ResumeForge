@@ -398,6 +398,41 @@ test("PDF downloads validate the saved version, binary signature and response he
   );
 });
 
+test("DOCX downloads request the Word route and validate its type, version and ZIP signature", async () => {
+  const docx =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const api = createResumeApi(async (path) => {
+    assert.equal(path, `/api/v1/resume/${id}/docx?version=4`);
+    return new Response("PK\u0003\u0004valid", {
+      headers: { "Content-Type": docx, "X-Resume-Version": "4" },
+    });
+  }, workspaceId);
+  assert.equal(
+    await (await api.download(id, 4, "docx")).text(),
+    "PK\u0003\u0004valid",
+  );
+  for (const response of [
+    // A PDF body or type must never be accepted as a Word document.
+    new Response("%PDF-valid", {
+      headers: { "Content-Type": docx, "X-Resume-Version": "4" },
+    }),
+    new Response("PK\u0003\u0004valid", {
+      headers: { "Content-Type": "application/pdf", "X-Resume-Version": "4" },
+    }),
+    new Response("PK\u0003\u0004valid", {
+      headers: { "Content-Type": docx, "X-Resume-Version": "3" },
+    }),
+  ])
+    await assert.rejects(
+      createResumeApi(async () => response, workspaceId).download(
+        id,
+        4,
+        "docx",
+      ),
+      (e) => e.code === "invalid_response",
+    );
+});
+
 test("readiness client rejects invalid identifiers and malformed assessment results", async()=>{
  const result={currentVersion:1,evaluation:null,previous:null,dismissed:[]};
  const api=createResumeApi(async()=>envelope(result),workspaceId);

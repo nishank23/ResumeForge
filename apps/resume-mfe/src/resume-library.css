@@ -130,15 +130,18 @@
   border-radius: 7px;
   color: var(--foreground);
 }
+/* Row menus (download formats) must escape the wrapper, so it does not clip;
+   the corner cells carry the rounded shape instead. */
 .rf-library-table-wrap {
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
 }
 .rf-library-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   text-align: left;
   font-size: 13px;
 }
@@ -155,6 +158,20 @@
 }
 .rf-library-table td:first-child {
   width: 48%;
+}
+@media (min-width: 601px) {
+  .rf-library-table tr:first-child th:first-child {
+    border-top-left-radius: 9px;
+  }
+  .rf-library-table tr:first-child th:last-child {
+    border-top-right-radius: 9px;
+  }
+  .rf-library-table tr:last-child td:first-child {
+    border-bottom-left-radius: 9px;
+  }
+  .rf-library-table tr:last-child td:last-child {
+    border-bottom-right-radius: 9px;
+  }
 }
 .rf-library-table tr:hover td {
   background: color-mix(in srgb, var(--surface) 70%, var(--surface-muted));
