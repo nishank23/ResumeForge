@@ -1,5 +1,9 @@
 # Current progress
 
+## Deploy prunes old release images — 2026-12-04
+
+The first deploy of `e7ea7d0` stopped at the disk preflight: 1.1 GB free of 30 GB, because every earlier release image (2.6–4.3 GB each) was still kept. With approval, the old release and experiment tags and the build cache were removed by hand, which freed about 12 GB, and the deploy was rerun. `docker/deploy-cloud.sh` now untags older `release-*` images after a healthy release, keeping the new release and `ci-rollback`. It never touches volumes or backups. Deploy script tests: 12/12.
+
 ## Dependency security patches — 2026-12-04
 
 On `codex/dep-security`. Same-major bumps: `hono` ^4.13.16, `@hono/node-server` ^1.19.19, `react-router` ^7.18.5, `vite` ^6.4.4, Prisma packages 7.10.1 (ships patched `deepmerge-ts`/`mysql2`). `pnpm-workspace.yaml` overrides set floors for transitive `cross-spawn`, `effect`, `fast-uri`, `source-map-js`, `adm-zip`, `undici` and `ws`. resume-service `@types/react` now matches its React 19.3.0 runtime, which keeps every workspace on one types version. `pnpm audit` went from 57 advisories (27 in production dependencies) to 4.

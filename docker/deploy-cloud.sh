@@ -95,6 +95,11 @@ deploy_release() {
   trap - ERR HUP INT TERM
   printf '%s\n' "$release_id" > "$state/current-release.tmp"
   mv "$state/current-release.tmp" "$state/current-release"
+  # Each app image is several GB on a 30 GB disk; keep only this release and ci-rollback.
+  # Removing a tag that ci-rollback/cloud or a container still uses only untags it.
+  docker image ls --format '{{.Repository}}:{{.Tag}}' |
+    grep -E '^forge-studio(-web)?:release-' | grep -vxF -e "$app_tag" -e "$web_tag" |
+    while read -r old_tag; do docker image rm "$old_tag" >/dev/null 2>&1 || true; done || true
   echo "Release $release_id is healthy. Previous images remain tagged ci-rollback."
 }
 
