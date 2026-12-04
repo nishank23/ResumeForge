@@ -55,7 +55,7 @@ Professional fact projections exclude personal identity/contact fields, source f
 
 ### Follow-on intake and export
 
-- Add reviewed professional master-profile section forms/import/export. LinkedIn-exported text PDFs use the existing intake pipeline; extraction confidence, field mapping and explicit merge are new work. This does not promise LinkedIn OAuth/API import or universal PDF/OCR support.
+- Add reviewed professional master-profile section forms/import/export (done 2026-12-04: section forms, reviewed import from a saved resume or a profile download, and a contact-free JSON download). LinkedIn-exported text PDFs use the existing intake pipeline; extraction confidence, field mapping and explicit merge are new work. This does not promise LinkedIn OAuth/API import or universal PDF/OCR support.
 - Add URL intake progressively for supported public pages. Validate scheme, resolved IPs, redirects, content type/size and timeout; prevent access to internal services. Unavailable or restricted LinkedIn/Indeed pages fall back to Paste JD; no authenticated scraping.
 - Add DOCX export from the same saved content/template contract (done 2026-12-04). Extend actual PDF/DOCX extraction checks for reading order, supported text, Unicode and page breaks. Keep readability separate from job relevance; describe this as internal compatibility testing.
 - Build a synthetic evaluation corpus across roles, career lengths and layouts. Measure JD extraction accuracy, unsupported-claim rejection, useful rewrites and score stability before changing weights or claiming parity with another platform.

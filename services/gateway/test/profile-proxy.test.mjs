@@ -67,10 +67,21 @@ test("denies foreign origins, unconnected routes and unsupported methods", async
   for (const path of [
     "/api/v1/profile/contact",
     "/api/v1/profile/complete",
+    "/api/v1/profile/languages",
+    "/api/v1/profile/experience/1/extra",
     "/internal/auth/resolve",
     "/api/v1/resumes",
   ])
     assert.equal((await app.request(path)).status, 404);
+  // Section collections take GET/POST; entries take PUT/DELETE only.
+  assert.equal(
+    (await app.request("/api/v1/profile/skills/1", { method: "GET" })).status,
+    404,
+  );
+  assert.equal(
+    (await app.request("/api/v1/profile/skills", { method: "PUT" })).status,
+    404,
+  );
   assert.equal(
     (await app.request("/api/v1/profile", { method: "DELETE" })).status,
     404,
@@ -214,5 +225,46 @@ test("DELETE/restore proxy keeps scoped body and approved preflight", async () =
   });
   assert.ok(
     preflight.headers.get("Access-Control-Allow-Methods").includes("DELETE"),
+  );
+});
+
+test("master-profile section routes reach the profile service with body and scope headers", async () => {
+  const calls = [];
+  const app = createGatewayApp(async (url, options) => {
+    calls.push({ url, method: options.method, body: options.body });
+    return new Response('{"data":{}}');
+  });
+  const headers = {
+    Authorization: "Bearer synthetic",
+    "Content-Type": "application/json",
+    "X-Workspace-Id": "synthetic-workspace",
+  };
+  for (const [method, path] of [
+    ["GET", "/api/v1/profile/experience"],
+    ["POST", "/api/v1/profile/education"],
+    ["PUT", "/api/v1/profile/skills/abc"],
+    ["DELETE", "/api/v1/profile/projects/abc"],
+    ["POST", "/api/v1/profile/certifications"],
+  ]) {
+    const response = await app.request(path, {
+      method,
+      headers,
+      ...(method === "GET" ? {} : { body: '{"expectedRevision":3}' }),
+    });
+    assert.equal(response.status, 200, path);
+  }
+  assert.deepEqual(
+    calls.map((call) => [call.method, call.url]),
+    [
+      ["GET", "http://127.0.0.1:4002/api/v1/profile/experience"],
+      ["POST", "http://127.0.0.1:4002/api/v1/profile/education"],
+      ["PUT", "http://127.0.0.1:4002/api/v1/profile/skills/abc"],
+      ["DELETE", "http://127.0.0.1:4002/api/v1/profile/projects/abc"],
+      ["POST", "http://127.0.0.1:4002/api/v1/profile/certifications"],
+    ],
+  );
+  assert.equal(
+    await new Response(calls[3].body).text(),
+    '{"expectedRevision":3}',
   );
 });

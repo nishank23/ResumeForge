@@ -127,6 +127,85 @@ function row(doc = fixture, id = ids.source, version = 1) {
     content: toResumeContent(doc),
   };
 }
+// Synthetic master profile: one shared revision across details and sections, like the service.
+const profileStore = {
+  profile: params.has("profile-empty")
+    ? null
+    : {
+        id: "55555555-5555-4555-8555-555555555555",
+        fullName: "Morgan Example",
+        location: "Remote",
+        professionalSummary: null,
+        revision: 1,
+      },
+  sections: {
+    experience: [],
+    education: [],
+    skills: [],
+    projects: [],
+    certifications: [],
+  },
+};
+function profileRoute(path, method, raw) {
+  const reply = (data, status = 200) =>
+    new Response(
+      JSON.stringify(status < 300 ? { data } : { error: { code: data } }),
+      { status, headers: { "Content-Type": "application/json" } },
+    );
+  const { expectedRevision, ...fields } = raw ? JSON.parse(String(raw)) : {};
+  const store = profileStore;
+  if (path === "/api/v1/profile" || path === "/api/v1/profile/draft") {
+    if (method === "GET")
+      return store.profile ? reply(store.profile) : reply("not_found", 404);
+    if (method === "POST") {
+      store.profile = {
+        id: "55555555-5555-4555-8555-555555555555",
+        fullName: fields.fullName,
+        location: fields.location,
+        professionalSummary: fields.professionalSummary,
+        revision: 1,
+      };
+      return reply(store.profile, 201);
+    }
+    if (expectedRevision !== store.profile?.revision)
+      return reply("revision_conflict", 409);
+    store.profile = {
+      ...store.profile,
+      ...fields,
+      revision: store.profile.revision + 1,
+    };
+    return reply(store.profile);
+  }
+  const [, kind, id] =
+    /^\/api\/v1\/profile\/(\w+)(?:\/(.+))?$/.exec(path) ?? [];
+  const list = store.sections[kind];
+  if (!list || !store.profile) return reply("not_found", 404);
+  const meta = { profileId: store.profile.id };
+  if (method === "GET")
+    return reply({ ...meta, revision: store.profile.revision, entries: list });
+  if (qa.profileConflict || expectedRevision !== store.profile.revision)
+    return reply("revision_conflict", 409);
+  const revision = ++store.profile.revision;
+  event("profileWrite", { method, kind });
+  // Only ordered sections carry sortOrder in their contracts.
+  const order =
+    kind === "experience" || kind === "education"
+      ? { sortOrder: list.length }
+      : {};
+  if (method === "POST") {
+    const entry = { id: crypto.randomUUID(), ...fields, ...order };
+    list.push(entry);
+    return reply({ ...meta, revision, entry }, 201);
+  }
+  const index = list.findIndex((e) => e.id === id);
+  if (index < 0) return reply("not_found", 404);
+  if (method === "DELETE") {
+    list.splice(index, 1);
+    return reply({ ...meta, revision, deletedEntryId: id });
+  }
+  list[index] = { ...list[index], ...fields };
+  return reply({ ...meta, revision, entry: list[index] });
+}
 qa.request = async (path, options = {}) => {
   const method = options.method ?? "GET";
   event("request", { path, method });
@@ -324,7 +403,11 @@ qa.request = async (path, options = {}) => {
           ? qa.atsEvaluation
           : null,
     };
-  } else if (path === "/api/v1/resume" && method === "GET") data = [row()];
+  } else if (path.startsWith("/api/v1/profile"))
+    return profileRoute(path, method, options.body);
+  else if (path === `/api/v1/resume/${ids.source}` && method === "GET")
+    data = row();
+  else if (path === "/api/v1/resume" && method === "GET") data = [row()];
   else if (path === "/api/v1/resume" && method === "POST") {
     const body = JSON.parse(String(options.body));
     event("create", { content: body.content });
@@ -602,6 +685,7 @@ function Harness() {
     );
   if (mode === "auth") return <AuthRemoteRoot context={context} />;
   if (mode === "profile") return <ProfileRemoteRoot />;
+  if (mode === "master-profile") return <ProfileRemoteRoot context={context} />;
   if (mode === "library") return <ResumeLibrary context={context} />;
   return (
     <ManualResumeEditor

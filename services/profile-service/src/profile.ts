@@ -29,7 +29,7 @@ import {
   experienceUpdateSchema,
   type ExperienceListDto,
   type ExperienceAddedDto,
-} from "./experience-contracts.js";
+} from "@resume-forge/shared-types";
 import {
   MAX_EDUCATIONS,
   educationCreateSchema,
@@ -38,7 +38,7 @@ import {
   educationUpdateSchema,
   type EducationListDto,
   type EducationAddedDto,
-} from "./education-contracts.js";
+} from "@resume-forge/shared-types";
 import {
   MAX_SKILLS,
   skillCreateSchema,
@@ -47,7 +47,7 @@ import {
   skillUpdateSchema,
   type SkillListDto,
   type SkillAddedDto,
-} from "./skill-contracts.js";
+} from "@resume-forge/shared-types";
 import {
   MAX_PROJECTS,
   projectCreateSchema,
@@ -56,7 +56,7 @@ import {
   projectUpdateSchema,
   type ProjectListDto,
   type ProjectAddedDto,
-} from "./project-contracts.js";
+} from "@resume-forge/shared-types";
 import {
   MAX_CERTIFICATIONS,
   certificationCreateSchema,
@@ -65,7 +65,7 @@ import {
   certificationUpdateSchema,
   type CertificationListDto,
   type CertificationAddedDto,
-} from "./certification-contracts.js";
+} from "@resume-forge/shared-types";
 import {
   userContactSchema,
   userContactUpdateSchema,
