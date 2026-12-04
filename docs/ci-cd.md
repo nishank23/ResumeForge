@@ -16,7 +16,7 @@ The personal release combines the complete tailoring implementation with the exi
 6. The existing private backup helper must complete its restore verification before app changes. The deployer retains previous app/web images, replaces only those two services, waits for health and restores both previous images on startup/health failure. Database and credential volumes stay mounted unchanged.
 7. The operation runs as a transient systemd service so an SSH disconnect does not interrupt the VM halfway through an update. The workflow checks `main` again before starting, rejecting a superseded release.
 
-The app restarts during deployment. On this VM previous startup took about 105 seconds; this is not a zero-downtime rollout. The 240-second app health deadline accommodates that observed startup. Provider keys stay in root-private `/etc/resumeforge/provider.env`; the existing Compose file remains `/opt/resumeforge/compose.cloud.yaml`. Compose/network/resource configuration changes require separate installation and review.
+The app restarts during deployment; this is not a zero-downtime rollout. Services start in about 90–105 seconds, but right after image load and the backup check the 1 GB VM is swapping, and the first passing health probe (every 30 seconds) can come minutes later. A healthy release on 2026-12-04 needed 3m35s, and the next one ran past the old 4-minute limit and was rolled back. The deploy and rollback now wait 8 minutes for the app. Provider keys stay in root-private `/etc/resumeforge/provider.env`; the existing Compose file remains `/opt/resumeforge/compose.cloud.yaml`. Compose/network/resource configuration changes require separate installation and review.
 
 ## One-time cloud trust setup
 
