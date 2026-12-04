@@ -1,5 +1,11 @@
 # Current progress
 
+## Deploy health wait — 2026-12-04
+
+The deploy of `de74f99` (DOCX export, PR #13) was rolled back. All services were listening within about 90 seconds, but the app container stayed in `health: starting` for the full 4-minute wait. The restored release was also briefly reported unhealthy, then passed its probes about 4 minutes after it started. The public route stayed healthy afterwards.
+
+The VM has 964 MB of RAM and was 488 MB into swap. This release's backup check took 12 minutes instead of 4, and the previous healthy release needed 3m35s of its 4 minutes. Once warm, probes take about 1 second. `docker/deploy-cloud.sh` (shipped with each release) now gives the app 8 minutes to pass a probe in both deploy and rollback. The installed Compose healthcheck is unchanged. Deploy script tests: 12/12. A larger VM would remove the swap pressure; that is a cost decision for the owner.
+
 ## Saved DOCX export — 2026-12-04
 
 On `codex/docx-export`. The saved editor version now downloads as an editable Word file as well as a PDF. `GET /api/v1/resume/:id/docx?version=N` uses the same owner, version, audit, no-store and gateway contract as the PDF route, and both exports share the bounded two-worker render pool. `resume-docx-template.ts` renders with `docx` 9.16.2 from the same saved document. `resume-render-model.ts` now holds the visible-section, date and rich-text rules shared by the PDF template, the DOCX template and the readability projection, so all three agree on what is shown. The file carries no author metadata. XML-invalid control characters are removed, unsafe link schemes are rejected by the schema, and more than 200,000 characters or 15 MB fails as `export_too_large`.
