@@ -1,5 +1,13 @@
 # Current progress
 
+## Saved DOCX export — 2026-12-04
+
+On `codex/docx-export`. The saved editor version now downloads as an editable Word file as well as a PDF. `GET /api/v1/resume/:id/docx?version=N` uses the same owner, version, audit, no-store and gateway contract as the PDF route, and both exports share the bounded two-worker render pool. `resume-docx-template.ts` renders with `docx` 9.16.2 from the same saved document. `resume-render-model.ts` now holds the visible-section, date and rich-text rules shared by the PDF template, the DOCX template and the readability projection, so all three agree on what is shown. The file carries no author metadata. XML-invalid control characters are removed, unsafe link schemes are rejected by the schema, and more than 200,000 characters or 15 MB fails as `export_too_large`.
+
+UI: the editor offers "Download Word (DOCX)" in its More menu (saves first when there are unsaved edits); each library row has a PDF/Word download menu. The shared `DropdownMenu` now opens upward when the viewport has no room below. The library table no longer clips row menus.
+
+Verified: uncached `turbo run lint typecheck test build`, 60/60 tasks. DOCX round-trip tests parse the generated file back with `mammoth` and check reading order against the readability projection, links, bold text, nested lists, Unicode (accents, CJK, emoji), 100 bullets, control-character removal and size limits. The database suite's PDF/DOCX client → gateway → service subtest passes. Its 8 readiness/JD/tailoring/vector subtests fail the same way on `main` and are unrelated. Component browser suite 259 checks at 1440/1366/1024/800/768/390 px, with screenshots reviewed. Not checked: opening the file in Microsoft Word or Google Docs, and page breaks.
+
 ## Deploy prunes old release images — 2026-12-04
 
 The first deploy of `e7ea7d0` stopped at the disk preflight: 1.1 GB free of 30 GB, because every earlier release image (2.6–4.3 GB each) was still kept. With approval, the old release and experiment tags and the build cache were removed by hand, which freed about 12 GB, and the deploy was rerun. `docker/deploy-cloud.sh` now untags older `release-*` images after a healthy release, keeping the new release and `ci-rollback`. It never touches volumes or backups. Deploy script tests: 12/12.

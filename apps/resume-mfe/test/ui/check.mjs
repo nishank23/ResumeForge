@@ -987,7 +987,61 @@ try {
       events("pdf") +
       "[0].version===2",
   );
+  await page.eval(() =>
+    document.querySelector('[aria-label="Edit actions"]').click(),
+  );
+  await click(page, "Download Word (DOCX)");
+  await wait(page, events("docx") + ".length===1");
+  await check(
+    page,
+    "DOCX exports the same saved revision without another save",
+    events("docx") +
+      "[0].version===2 && " +
+      events("saveComplete") +
+      ".length===1",
+  );
   await page.close();
+  for (const [width, height] of [
+    [1440, 800],
+    [768, 1024],
+    [390, 844],
+  ]) {
+    page = await openWriting("", width, height);
+    await wait(page, '!!document.querySelector(".rf-save-download")');
+    await page.eval(() =>
+      document.querySelector('[aria-label="Edit actions"]').click(),
+    );
+    await check(
+      page,
+      `${width}: header actions stay on one row; Word export sits in an on-screen More menu`,
+      () => {
+        const actions = [
+          ...document.querySelectorAll(".rf-editor-actions > button"),
+        ]
+          .filter((button) => button.getClientRects().length)
+          .map((button) => button.getBoundingClientRect());
+        const docx = [
+          ...document.querySelectorAll("button, [role=menuitem]"),
+        ].find((item) => item.textContent.trim() === "Download Word (DOCX)");
+        const menu = document.querySelector(".rf-editor-actions [role=menu]");
+        const menuRect = menu?.getBoundingClientRect();
+        return (
+          !!docx &&
+          !!menuRect &&
+          menuRect.left >= 0 &&
+          menuRect.right <= innerWidth &&
+          !document.querySelector(".rf-save-download-docx") &&
+          actions.every((rect) => Math.abs(rect.top - actions[0].top) < 2) &&
+          document.documentElement.scrollWidth <= innerWidth
+        );
+      },
+    );
+    await page.screenshot({
+      path: resolve(out, `editor-export-actions-${width}.jpg`),
+      quality: 88,
+    });
+    await page.close();
+  }
   page = await openWriting();
   await editSummary(
     page,
@@ -1202,19 +1256,58 @@ try {
     await wait(page, '!!document.querySelector(".rf-library-name")');
     await check(
       page,
-      `${width}: library text action contains its label and cannot overlap icons`,
+      `${width}: library text actions contain their labels and no action overlaps another`,
       () => {
         const buttons = [
           ...document.querySelectorAll(".rf-library-row-actions button"),
         ];
-        const first = buttons[0],
-          next = buttons[1];
-        const a = first.getBoundingClientRect(),
-          b = next.getBoundingClientRect();
+        // Tailor fits its label; download (PDF/Word menu) and delete never overlap it.
         return (
-          first.scrollWidth <= first.clientWidth + 1 &&
-          (a.right <= b.left || a.bottom <= b.top) &&
+          buttons.length === 3 &&
+          buttons.every(
+            (button) => button.scrollWidth <= button.clientWidth + 1,
+          ) &&
+          buttons.slice(1).every((next, i) => {
+            const a = buttons[i].getBoundingClientRect(),
+              b = next.getBoundingClientRect();
+            return a.right <= b.left || a.bottom <= b.top;
+          }) &&
           document.documentElement.scrollWidth <= innerWidth
+        );
+      },
+    );
+    await page.eval(() => {
+      const trigger = document.querySelector(
+        '.rf-library-download button[aria-haspopup="menu"]',
+      );
+      // A person opens the menu from an on-screen row; narrow cards push it below the fold.
+      trigger.scrollIntoView({ block: "center" });
+      trigger.click();
+    });
+    await check(
+      page,
+      `${width}: library download menu offers PDF and Word inside the viewport`,
+      () => {
+        const menu = document.querySelector(".rf-library-download [role=menu]");
+        if (!menu) return false;
+        const rect = menu.getBoundingClientRect();
+        // The topmost element at the menu's last item must be the menu itself (not clipped or covered).
+        const items = menu.querySelectorAll("[role=menuitem]");
+        const last = items[items.length - 1].getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          last.left + last.width / 2,
+          last.top + last.height / 2,
+        );
+        const labels = [...menu.querySelectorAll("[role=menuitem]")].map(
+          (item) => item.textContent.trim(),
+        );
+        return (
+          labels.length === 2 &&
+          labels[0].startsWith("PDF") &&
+          labels[1].startsWith("Word (DOCX)") &&
+          rect.left >= 0 &&
+          rect.right <= innerWidth &&
+          menu.contains(hit)
         );
       },
     );
@@ -1222,6 +1315,20 @@ try {
       path: resolve(out, `library-actions-${width}.jpg`),
       quality: 88,
     });
+    await page.eval(() => {
+      [...document.querySelectorAll(".rf-library-download [role=menuitem]")]
+        .find((item) => item.textContent.trim().startsWith("Word (DOCX)"))
+        .click();
+    });
+    await wait(page, events("libraryDownload") + ".length===1");
+    await check(
+      page,
+      `${width}: library Word download requests the saved version as DOCX`,
+      events("libraryDownload") +
+        '[0].format==="docx" && ' +
+        events("libraryDownload") +
+        "[0].version===1",
+    );
     await page.close();
   }
   page = await openWriting("?view=tailoring&case=multiple", 1366, 768);

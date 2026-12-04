@@ -349,6 +349,13 @@ export function fromResumeContent(value: unknown): ResumeDraft {
   });
   return editorDocumentSchema.parse(draft);
 }
+const exportTypes = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+} as const;
+// A PDF starts with "%PDF-"; a DOCX is a ZIP package starting with a local file header.
+const exportMagic = { pdf: "%PDF-", docx: "PK\u0003\u0004" } as const;
+
 export function createResumeApi(request: ApiRequest, workspaceId: string) {
   async function call(
     path: string,
@@ -868,18 +875,23 @@ export function createResumeApi(request: ApiRequest, workspaceId: string) {
         }),
       );
     },
-    download: async (id: string, version: number) => {
+    download: async (
+      id: string,
+      version: number,
+      format: "pdf" | "docx" = "pdf",
+    ) => {
       savedTarget(id, version);
+      const name = format.toUpperCase();
       let response: Response;
       try {
         response = await request(
-          `/api/v1/resume/${id}/pdf?version=${String(version)}`,
+          `/api/v1/resume/${id}/${format}?version=${String(version)}`,
           { headers: { "X-Workspace-Id": workspaceId } },
         );
       } catch {
         throw new ResumeApiError(
           "unavailable",
-          "Could not download PDF. Retry when the service is available.",
+          `Could not download ${name}. Retry when the service is available.`,
         );
       }
       if (!response.ok) {
@@ -894,13 +906,13 @@ export function createResumeApi(request: ApiRequest, workspaceId: string) {
             : code === "not_found"
               ? "This resume is no longer available."
               : code === "invalid_input"
-                ? "PDF could not render this saved resume. Check its characters, then save again."
-                : "Could not prepare PDF. Your saved resume is unchanged; retry.",
+                ? `${name} could not render this saved resume. Check its characters, then save again.`
+                : `Could not prepare ${name}. Your saved resume is unchanged; retry.`,
         );
       }
       if (
         response.headers.get("Content-Type")?.split(";")[0] !==
-          "application/pdf" ||
+          exportTypes[format] ||
         response.headers.get("X-Resume-Version") !== String(version)
       )
         throw new ResumeApiError(
@@ -911,11 +923,12 @@ export function createResumeApi(request: ApiRequest, workspaceId: string) {
       if (
         !blob.size ||
         blob.size > 15 * 1024 * 1024 ||
-        (await blob.slice(0, 5).text()) !== "%PDF-"
+        (await blob.slice(0, exportMagic[format].length).text()) !==
+          exportMagic[format]
       )
         throw new ResumeApiError(
           "invalid_response",
-          "The downloaded PDF could not be read. Retry.",
+          `The downloaded ${name} could not be read. Retry.`,
         );
       return blob;
     },

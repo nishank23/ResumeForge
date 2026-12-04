@@ -11,7 +11,7 @@
 | Area | What you get |
 | --- | --- |
 | **Import** | Upload a text-based PDF, DOCX, TXT or Markdown resume. You review the extracted content before it is saved. |
-| **Edit** | Rich-text editor with undo/redo, three templates, saved versions and PDF download. |
+| **Edit** | Rich-text editor with undo/redo, three templates, saved versions, and PDF or Word (DOCX) download. |
 | **Readability** | Checks that the saved PDF's text can be extracted in the right order, and shows the exact text a parser sees. No AI involved. |
 | **Job fit** | Paste a job description and get a score based on which requirements your resume supports, with quoted evidence. |
 | **Tailoring** | Gemini asks guided questions about your experience, uses only facts you confirm, and proposes changes one by one. The result is saved as a separate copy with its own PDF. |
@@ -38,7 +38,7 @@ flowchart LR
 - **Backend:** Hono on Node.js 22+, Zod, Google OAuth.
 - **AI:** `gemini-3.8-flash` for tailoring, `gemini-3.5-flash-lite` for small edits and job-fit evidence, `gemini-embedding-001` (768 dimensions) for retrieval.
 - **Data:** PostgreSQL 18 with Prisma 7 and pgvector. Each service connects with its own restricted database role.
-- **PDF:** Server-side rendering in an isolated worker pool; readability uses `pdfjs-dist` on the same saved PDF.
+- **PDF and DOCX:** Server-side rendering in an isolated worker pool (`@react-pdf/renderer`, `docx`); readability uses `pdfjs-dist` on the same saved PDF.
 - **Repo:** pnpm workspaces and Turborepo.
 
 ## Repository layout
@@ -53,7 +53,7 @@ services/
   gateway/        public API entry point
   auth-service/   Google OAuth and sessions
   profile-service/
-  resume-service/ resumes, versions, PDF, readability, tailoring
+  resume-service/ resumes, versions, PDF/DOCX, readability, tailoring
   ats-service/    stateless job-fit assessment (no database access)
   workspace-service/ audit recipient and workspace access
 packages/

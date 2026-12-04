@@ -23,7 +23,7 @@ import {
   fromResumeContent,
   type SavedResume,
 } from "./resume-api";
-import { downloadResumePdf } from "./download-resume";
+import { downloadResumeFile } from "./download-resume";
 import "./resume-library.css";
 export interface ResumeRemoteRootProps {
   readonly context?: ShellFederationContext;
@@ -109,9 +109,9 @@ export function ResumeRemoteRoot({
                 title?: string,
               ) => {
                 if (version && title)
-                  return downloadResumePdf(api, id, version, title);
+                  return downloadResumeFile(api, id, version, title);
                 const copy = await api.load(id);
-                await downloadResumePdf(
+                await downloadResumeFile(
                   api,
                   copy.id,
                   copy.currentVersion,
@@ -242,8 +242,8 @@ export function ResumeRemoteRoot({
             new URLSearchParams(window.location.search).get("action") ===
             "tailor"
           }
-          onDownload={(version, title) =>
-            downloadResumePdf(api, saved.id, version, title)
+          onDownload={(version, title, format) =>
+            downloadResumeFile(api, saved.id, version, title, format)
           }
           onSave={async (draft) => {
             const next = await api.save(

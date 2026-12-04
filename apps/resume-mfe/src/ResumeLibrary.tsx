@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilePlus2, FileText, Upload, Download, Trash2 } from "lucide-react";
 import {
+  DropdownMenu,
   Button,
   GlassCardSurface,
   AsciiSpotlight,
@@ -14,7 +15,7 @@ import {
 } from "@resume-forge/shared";
 import { blankResume, createResumeApi, type ResumeRow } from "./resume-api";
 import { ResumeImportDialog } from "./ResumeImportDialog";
-import { downloadResumePdf } from "./download-resume";
+import { downloadResumeFile } from "./download-resume";
 import "./resume-library.css";
 
 export function ResumeLibrary({
@@ -43,7 +44,10 @@ export function ResumeLibrary({
   const [deletedRow, setDeletedRow] = useState<ResumeRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<{
+    id: string;
+    format: "pdf" | "docx";
+  } | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [notice, setNotice] = useState("");
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -164,19 +168,26 @@ export function ResumeLibrary({
       setRestoring(false);
     }
   };
-  const download = async (row: ResumeRow) => {
+  const download = async (row: ResumeRow, format: "pdf" | "docx") => {
     if (busy.current) return;
     busy.current = true;
-    setDownloading(row.id);
+    setDownloading({ id: row.id, format });
     setError("");
+    const name = format.toUpperCase();
     try {
-      await downloadResumePdf(api, row.id, row.currentVersion, row.title);
+      await downloadResumeFile(
+        api,
+        row.id,
+        row.currentVersion,
+        row.title,
+        format,
+      );
       setNotice(
-        `PDF download started for “${row.title}”, saved version ${String(row.currentVersion)}.`,
+        `${name} download started for “${row.title}”, saved version ${String(row.currentVersion)}.`,
       );
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Could not download PDF. Retry.",
+        e instanceof Error ? e.message : `Could not download ${name}. Retry.`,
       );
     } finally {
       busy.current = false;
@@ -448,37 +459,42 @@ export function ResumeLibrary({
                           >
                             Tailor for a job
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={
-                              downloading === r.id
-                                ? `Preparing ${r.title} as PDF`
-                                : `Download ${r.title} as PDF`
+                          <DropdownMenu
+                            className="rf-library-download"
+                            triggerVariant="ghost"
+                            triggerSize="icon"
+                            ariaLabel={
+                              downloading?.id === r.id
+                                ? `Preparing ${r.title}`
+                                : `Download ${r.title}`
                             }
-                            aria-busy={downloading === r.id}
-                            title={
-                              downloading === r.id
-                                ? "Preparing PDF…"
-                                : "Download saved version as PDF"
+                            triggerLabel={
+                              downloading?.id === r.id ? (
+                                <span aria-hidden="true">…</span>
+                              ) : (
+                                <Download size={18} aria-hidden="true" />
+                              )
                             }
-                            disabled={
-                              creating ||
-                              loadingMore ||
-                              !!downloading ||
-                              deleting ||
-                              restoring
-                            }
-                            onClick={() => {
-                              void download(r);
-                            }}
-                          >
-                            {downloading === r.id ? (
-                              <span aria-hidden="true">…</span>
-                            ) : (
-                              <Download size={18} aria-hidden="true" />
-                            )}
-                          </Button>
+                            items={(
+                              [
+                                ["pdf", "PDF", "For applications and printing"],
+                                ["docx", "Word (DOCX)", "Editable copy"],
+                              ] as const
+                            ).map(([format, label, description]) => ({
+                              id: format,
+                              label,
+                              description,
+                              disabled:
+                                creating ||
+                                loadingMore ||
+                                !!downloading ||
+                                deleting ||
+                                restoring,
+                              onSelect: () => {
+                                void download(r, format);
+                              },
+                            }))}
+                          />
                           <Button
                             variant="ghost"
                             size="icon"

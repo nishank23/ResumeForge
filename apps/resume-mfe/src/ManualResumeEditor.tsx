@@ -104,7 +104,11 @@ export function ManualResumeEditor({
   context?: ShellFederationContext;
   initialDraft: ResumeDraft;
   onSave: (draft: ResumeDraft) => Promise<number>;
-  onDownload?: (version: number, title: string) => Promise<void>;
+  onDownload?: (
+    version: number,
+    title: string,
+    format: "pdf" | "docx",
+  ) => Promise<void>;
   initialTailoringOpen?: boolean;
   atsAssessment?: AtsJobFitServices;
   readability?: ReadabilityServices;
@@ -120,7 +124,7 @@ export function ManualResumeEditor({
     sampleDraft,
     createHistory,
   );
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState<"pdf" | "docx" | null>(null);
   const downloadingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveFailure, setSaveFailure] = useState("");
@@ -250,7 +254,7 @@ export function ManualResumeEditor({
       setSaving(false);
     }
   }, [onSave, conflict, announce]);
-  const download = async () => {
+  const download = async (format: "pdf" | "docx") => {
     if (
       !onDownload ||
       downloadingRef.current ||
@@ -261,26 +265,26 @@ export function ManualResumeEditor({
     )
       return;
     downloadingRef.current = true;
-    setDownloading(true);
+    setDownloading(format);
     try {
       const saved =
         isDirty(historyRef.current) || inlinePending || !savedVersion
           ? await saveCurrent()
           : { version: savedVersion, draft: historyRef.current.current };
       if (!saved) return;
-      await onDownload(saved.version, saved.draft.title);
+      await onDownload(saved.version, saved.draft.title, format);
       announce(
-        `PDF download started for saved version ${String(saved.version)}.`,
+        `${format.toUpperCase()} download started for saved version ${String(saved.version)}.`,
       );
     } catch (e) {
       error(
         e instanceof Error
           ? e.message
-          : "Your resume is saved, but PDF download failed. Retry download.",
+          : `Your resume is saved, but ${format.toUpperCase()} download failed. Retry download.`,
       );
     } finally {
       downloadingRef.current = false;
-      setDownloading(false);
+      setDownloading(null);
     }
   };
   const requestTailoring = async (jd = "") => {
@@ -638,6 +642,8 @@ export function ManualResumeEditor({
             <DropdownMenu
               ariaLabel="Edit actions"
               triggerLabel="More"
+              // More is the first header action; opening rightward keeps the menu on narrow screens.
+              align="left"
               items={[
                 {
                   id: "details",
@@ -682,6 +688,28 @@ export function ManualResumeEditor({
                     );
                   },
                 },
+                ...(onDownload
+                  ? [
+                      {
+                        id: "docx",
+                        label:
+                          downloading === "docx"
+                            ? "Preparing Word document…"
+                            : dirty || inlinePending
+                              ? "Save & download Word (DOCX)"
+                              : "Download Word (DOCX)",
+                        disabled:
+                          conflict ||
+                          saving ||
+                          !!downloading ||
+                          !!session ||
+                          !!aiSession,
+                        onSelect: () => {
+                          void download("docx");
+                        },
+                      },
+                    ]
+                  : []),
                 ...(context?.onToggleTheme
                   ? [
                       {
@@ -702,7 +730,7 @@ export function ManualResumeEditor({
                 size="sm"
                 disabled={
                   saving ||
-                  downloading ||
+                  !!downloading ||
                   conflict ||
                   !!session ||
                   !!aiSession ||
@@ -741,7 +769,11 @@ export function ManualResumeEditor({
                 size="sm"
                 variant="outline"
                 disabled={
-                  conflict || saving || downloading || !!session || !!aiSession
+                  conflict ||
+                  saving ||
+                  !!downloading ||
+                  !!session ||
+                  !!aiSession
                 }
                 title={
                   dirty || inlinePending
@@ -750,11 +782,11 @@ export function ManualResumeEditor({
                 }
                 aria-describedby="rf-pdf-limit"
                 onClick={() => {
-                  void download();
+                  void download("pdf");
                 }}
               >
                 <Download size={14} />{" "}
-                {downloading
+                {downloading === "pdf"
                   ? "Preparing PDF…"
                   : dirty || inlinePending
                     ? "Save & download"
@@ -1035,7 +1067,7 @@ export function ManualResumeEditor({
                       : session || aiSession || deleting || leaving
                         ? "Close edit dialogs before checking your PDF."
                         : downloading
-                          ? "Wait for your PDF download to finish."
+                          ? "Wait for your download to finish."
                           : undefined
                   }
                   reducedMotion={context?.reducedMotion}

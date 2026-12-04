@@ -40,6 +40,7 @@ export function createGatewayApp(
   app.on(["GET", "PUT", "DELETE"], "/api/v1/resume/:id", proxy);
   app.post("/api/v1/resume/:id/restore", proxy);
   app.get("/api/v1/resume/:id/pdf", proxy);
+  app.get("/api/v1/resume/:id/docx", proxy);
   app.on(["GET", "POST"], "/api/v1/resume/:id/readability", proxy);
   app.on(["GET", "POST"], "/api/v1/resume/:id/readiness", proxy);
   app.put("/api/v1/resume/:id/readiness/preferences", proxy);
@@ -68,6 +69,12 @@ export function createGatewayApp(
       const value = c.req.header(name);
       if (value) headers.set(name, value);
     }
+    // Saved-version exports are binary; every other route answers JSON.
+    const exportType = c.req.path.endsWith("/pdf")
+      ? "application/pdf"
+      : c.req.path.endsWith("/docx")
+        ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        : undefined;
     try {
       // Stream the bounded service input; do not buffer or log private bodies.
       const upstream = await request(
@@ -80,7 +87,7 @@ export function createGatewayApp(
             : { body: c.req.raw.body, duplex: "half" }),
           redirect: "manual",
           signal: AbortSignal.timeout(
-            c.req.path.endsWith("/pdf")
+            exportType
               ? 30_000
               : c.req.path.endsWith("/readability") && c.req.method === "POST"
                 ? 45_000
@@ -94,13 +101,11 @@ export function createGatewayApp(
       );
       const responseHeaders = new Headers({
         "Content-Type":
-          c.req.path.endsWith("/pdf") && upstream.ok
-            ? "application/pdf"
-            : "application/json",
+          exportType && upstream.ok ? exportType : "application/json",
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
       });
-      if (c.req.path.endsWith("/pdf") && upstream.ok) {
+      if (exportType && upstream.ok) {
         for (const name of [
           "Content-Disposition",
           "X-Resume-Version",

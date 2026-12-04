@@ -131,6 +131,26 @@ qa.request = async (path, options = {}) => {
   const method = options.method ?? "GET";
   event("request", { path, method });
   let data;
+  const exported = /\/(pdf|docx)\?version=(\d+)$/.exec(path);
+  if (exported) {
+    // Synthetic signatures only; the browser download itself is not inspected.
+    event("libraryDownload", {
+      format: exported[1],
+      version: Number(exported[2]),
+    });
+    return new Response(
+      exported[1] === "pdf" ? "%PDF-synthetic" : "PK\u0003\u0004synthetic",
+      {
+        headers: {
+          "Content-Type":
+            exported[1] === "pdf"
+              ? "application/pdf"
+              : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "X-Resume-Version": exported[2],
+        },
+      },
+    );
+  }
   if (path.endsWith("/readability")) {
     if (qa.readabilityUnauthorized)
       return new Response(
@@ -592,8 +612,8 @@ function Harness() {
       readability={readability}
       jdMatch={{ tailoring: services }}
       onSave={save}
-      onDownload={async (savedVersion, title) => {
-        event("pdf", { version: savedVersion, title });
+      onDownload={async (savedVersion, title, format) => {
+        event(format, { version: savedVersion, title });
         if (qa.pdfFails) throw new Error("Synthetic export unavailable.");
       }}
     />

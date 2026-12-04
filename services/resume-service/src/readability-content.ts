@@ -1,51 +1,15 @@
-import type { EditorDocument, RichDocument } from "@resume-forge/shared-types";
+import type { EditorDocument } from "@resume-forge/shared-types";
+import {
+  formatDates,
+  richParagraphs,
+  visibleSections,
+} from "./resume-render-model.js";
 
 export interface ReadabilityBlock {
   text: string;
   label: string;
   sectionId?: string;
   group: number;
-}
-function paragraphs(doc: RichDocument): string[] {
-  const walk = (blocks: RichDocument["content"]): string[] =>
-    blocks.flatMap((block): string[] => {
-      if (block.type === "bulletList")
-        return block.content.flatMap((item) => walk(item.content));
-      return [
-        (block.content ?? [])
-          .map((node) => (node.type === "hardBreak" ? "\n" : node.text))
-          .join(""),
-      ];
-    });
-  return walk(doc.content).filter((text) => text.trim());
-}
-const months = [
-  "",
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-function dates(
-  d: EditorDocument["sections"][number]["entries"][number]["dates"],
-) {
-  const start = [!d.yearOnly && months[Number(d.startMonth)], d.startYear]
-    .filter(Boolean)
-    .join(" ");
-  const end = d.current
-    ? "Present"
-    : [!d.yearOnly && months[Number(d.endMonth)], d.endYear]
-        .filter(Boolean)
-        .join(" ");
-  return [start, end].filter(Boolean).join(" – ");
 }
 /** Expected visible saved content, independently of PDF drawing/extraction.
  * Metadata within one row may be read in either order; prose groups retain order.
@@ -73,38 +37,8 @@ export function readabilityContent(doc: EditorDocument): ReadabilityBlock[] {
     ],
     "Name and contact details",
   );
-  for (const section of doc.sections.filter((section) => !section.hidden)) {
-    const summary = paragraphs(section.summary);
-    const entries = section.entries.filter(
-      (entry) =>
-        !entry.hidden &&
-        (entry.title ||
-          entry.subtitle ||
-          entry.employmentType ||
-          entry.fieldOfStudy ||
-          entry.location ||
-          entry.grade ||
-          paragraphs(entry.description).length ||
-          entry.technologies ||
-          entry.links.some((link) => link.url) ||
-          entry.bullets.some((bullet) => !bullet.hidden && bullet.text)),
-    );
-    const groups = section.groups
-      .map((item) => ({
-        ...item,
-        items: item.items.filter((tag) => !tag.hidden && tag.text),
-      }))
-      .filter((item) => item.items.length);
-    const languages = section.languages.filter(
-      (item) => !item.hidden && item.text,
-    );
-    if (
-      !summary.length &&
-      !entries.length &&
-      !groups.length &&
-      !languages.length
-    )
-      continue;
+  for (const { section, entries, groups, languages } of visibleSections(doc)) {
+    const summary = richParagraphs(section.summary);
     add([section.label], section.label, section.id);
     for (const paragraph of summary)
       add([paragraph], section.label, section.id);
@@ -114,7 +48,7 @@ export function readabilityContent(doc: EditorDocument): ReadabilityBlock[] {
           entry.title,
           entry.employmentType,
           entry.fieldOfStudy,
-          dates(entry.dates),
+          formatDates(entry.dates),
           entry.subtitle,
           [entry.locationType, entry.location].filter(Boolean).join(" · "),
           entry.grade,
@@ -122,7 +56,7 @@ export function readabilityContent(doc: EditorDocument): ReadabilityBlock[] {
         section.label,
         section.id,
       );
-      for (const paragraph of paragraphs(entry.description))
+      for (const paragraph of richParagraphs(entry.description))
         add([paragraph], section.label, section.id);
       for (const bullet of entry.bullets.filter(
         (item) => !item.hidden && item.text,
