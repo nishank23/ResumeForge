@@ -174,3 +174,10 @@ export { readinessHints } from "./readiness-hints.js";
 
 export * from "./ats-assessment.js";
 export * from "./resume-readability.js";
+
+// ── Professional profile sections (master profile) ────────────────────
+export * from "./profile-sections/experience.js";
+export * from "./profile-sections/education.js";
+export * from "./profile-sections/skill.js";
+export * from "./profile-sections/project.js";
+export * from "./profile-sections/certification.js";

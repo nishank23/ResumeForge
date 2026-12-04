@@ -39,3 +39,136 @@
     flex-wrap: wrap;
   }
 }
+.rf-profile-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rf-profile-sections {
+  margin-top: 32px;
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.rf-profile-sections-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.rf-profile-sections-head h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.rf-profile-sections-head p {
+  margin-top: 8px;
+  max-width: 58ch;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.rf-profile-sections-actions {
+  display: flex;
+  gap: 8px;
+}
+.rf-profile-sections .rf-profile-save-status {
+  margin: 12px 0 0;
+  min-height: 1lh;
+}
+.rf-profile-section {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.rf-profile-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rf-profile-section h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.rf-profile-section h3 span {
+  margin-left: 4px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  font-size: 13px;
+}
+.rf-profile-section > ul > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.rf-profile-section > ul > li:last-child {
+  border-bottom: 0;
+}
+.rf-profile-section > ul > li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rf-profile-section strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.rf-profile-section span,
+.rf-profile-section li li,
+.rf-profile-empty {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.rf-profile-section li ul {
+  margin-top: 6px;
+  padding-left: 18px;
+  list-style: disc;
+}
+.rf-profile-entry-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 4px;
+}
+.rf-profile-empty {
+  margin-top: 8px;
+}
+.rf-profile-section-form,
+.rf-profile-import-source {
+  display: grid;
+  gap: 16px;
+}
+.rf-profile-form-error {
+  color: var(--destructive);
+  font-size: 13px;
+}
+.rf-profile-import-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.rf-profile-import-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.rf-profile-import-list {
+  display: grid;
+  gap: 12px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+@media (max-width: 600px) {
+  .rf-profile-sections {
+    padding: 22px;
+  }
+  .rf-profile-section > ul > li,
+  .rf-profile-import-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

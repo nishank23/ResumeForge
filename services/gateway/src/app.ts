@@ -35,6 +35,11 @@ export function createGatewayApp(
   );
   app.on(["GET", "POST", "PUT"], "/api/v1/profile", proxy);
   app.put("/api/v1/profile/draft", proxy);
+  // Master-profile sections; contacts stay on their own unconnected route.
+  const section =
+    ":section{experience|education|skills|projects|certifications}";
+  app.on(["GET", "POST"], `/api/v1/profile/${section}`, proxy);
+  app.on(["PUT", "DELETE"], `/api/v1/profile/${section}/:id`, proxy);
   app.on(["GET", "POST"], "/api/v1/resume", proxy);
   app.post("/api/v1/resume/parse", proxy);
   app.on(["GET", "PUT", "DELETE"], "/api/v1/resume/:id", proxy);

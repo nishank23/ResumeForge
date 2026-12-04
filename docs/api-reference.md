@@ -128,20 +128,19 @@ POST, GET and PUT `/profile` and PUT `/profile/draft` are implemented locally on
 | PUT          | `/profile/draft`              | Partial professional save on an existing incomplete master + revision; `profile.update`                                 |
 | POST         | `/profile/setup`              | Validate and complete onboarding; own profile or expressly authorized creation                                          |
 | GET / PUT    | `/profile/contact`            | Separate DTO/write schema; `profile.contact.read` / `profile.contact.update`                                            |
-| GET / POST   | `/profile/education`          | List/create a scoped education row                                                                                      |
-| PUT / DELETE | `/profile/education/:id`      | Update/delete via authorized parent profile                                                                             |
-| GET / POST   | `/profile/experience`         | Implemented local owned list/add; contact-free DTO, shared parent revision and audit; `profile.read` / `profile.update` |
-| PUT          | `/profile/experience/:id`     | Implemented local owned full-field replacement + parent revision; `profile.update`                                      |
-| DELETE       | `/profile/experience/:id`     | Planned owned-entry deletion                                                                                            |
-| GET / POST   | `/profile/skills`             | List/create skills                                                                                                      |
-| PUT / DELETE | `/profile/skills/:id`         | Update/delete skills                                                                                                    |
-| GET / POST   | `/profile/projects`           | List/create professional projects                                                                                       |
-| PUT / DELETE | `/profile/projects/:id`       | Update/delete projects                                                                                                  |
-| GET / POST   | `/profile/certifications`     | List/create certifications                                                                                              |
-| PUT / DELETE | `/profile/certifications/:id` | Update/delete certifications                                                                                            |
+| GET / POST   | `/profile/experience`         | Owned list/add; contact-free DTO, shared parent revision and audit; `profile.read` / `profile.update`                   |
+| PUT / DELETE | `/profile/experience/:id`     | Owned full-field replacement or deletion with `expectedRevision`; `profile.update`                                      |
+| GET / POST   | `/profile/education`          | Same contract as experience                                                                                             |
+| PUT / DELETE | `/profile/education/:id`      | Same contract as experience                                                                                             |
+| GET / POST   | `/profile/skills`             | Same contract; up to 100 entries                                                                                        |
+| PUT / DELETE | `/profile/skills/:id`         | Same contract as experience                                                                                             |
+| GET / POST   | `/profile/projects`           | Same contract as experience                                                                                             |
+| PUT / DELETE | `/profile/projects/:id`       | Same contract as experience                                                                                             |
+| GET / POST   | `/profile/certifications`     | Same contract as experience                                                                                             |
+| PUT / DELETE | `/profile/certifications/:id` | Same contract as experience                                                                                             |
 | POST         | `/profile/import/linkedin`    | Phase 5: validate upload reference, create preview; proposed confirm endpoint below                                     |
 
-Section reads require `profile.read`; section writes require `profile.update` on the parent. Local Experience GET/POST and entry PUT are implemented: bounded owned entries, append order, strict dates/plain bullets, parent revisions and atomic content-free audit. Entry deletion/reorder and other section/contact routes remain planned; see [Experience contract and verification](experience-api.md). Dedicated contact permissions cannot be bypassed through `/profile`, `/profile/draft`, `/profile/experience` or import. Draft PUT covers only the three professional master fields. Proposed additions: `DELETE /profile` for an approved profile-deletion lifecycle, `GET /profile/import/:id` for review, and `POST /profile/import/:id/confirm` for explicit merge. D03/D11 govern destructive/shared effects.
+Section reads require `profile.read`; section writes require `profile.update` on the parent. All five sections are implemented and, since 2026-12-04, proxied by the gateway: bounded owned entries, strict dates and URLs, one shared parent revision across the details and every section, and atomic content-free audit. Every write sends `expectedRevision` and returns the next `revision`; DELETE takes `{ "expectedRevision": n }` and returns `deletedEntryId`. Section writes do not require onboarding. Field contracts live in `packages/shared-types/src/profile-sections/`. Reorder, `/profile/contact` and `/profile/setup` are not proxied. Dedicated contact permissions cannot be bypassed through `/profile`, `/profile/draft`, a section route or import. Draft PUT covers only the three professional master fields. Proposed additions: `DELETE /profile` for an approved profile-deletion lifecycle, `GET /profile/import/:id` for review, and `POST /profile/import/:id/confirm` for explicit merge. D03/D11 govern destructive/shared effects.
 
 ## Implemented personal editor routes — 2026-10-04
 

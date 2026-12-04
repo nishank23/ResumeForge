@@ -19,6 +19,8 @@ import {
   type ProfessionalFields,
   type ProfessionalProfile,
 } from "./profile-api";
+import { createResumeSource, createSectionClient } from "./profile-sections";
+import { ProfileSections } from "./ProfileSections";
 import "./profile.css";
 export interface ProfileRemoteRootProps {
   readonly context?: ShellFederationContext;
@@ -48,6 +50,16 @@ function ConnectedProfile({ context }: { context: ShellFederationContext }) {
     () => createProfileClient(requestApi, context.activeWorkspace.id),
     [requestApi, context.activeWorkspace.id],
   );
+  const sections = useMemo(
+    () => createSectionClient(requestApi, context.activeWorkspace.id),
+    [requestApi, context.activeWorkspace.id],
+  );
+  const resumes = useMemo(
+    () => createResumeSource(requestApi, context.activeWorkspace.id),
+    [requestApi, context.activeWorkspace.id],
+  );
+  const [sectionsKey, setSectionsKey] = useState(0);
+  const [starting, setStarting] = useState(false);
   const [base, setBase] = useState<ProfessionalProfile | null>(null);
   const [fields, setFields] = useState<ProfessionalFields>(() =>
     profileFields(null),
@@ -126,6 +138,7 @@ function ConnectedProfile({ context }: { context: ShellFederationContext }) {
       setBase(profile);
       setFields(profileFields(profile));
       setLoaded(true);
+      setSectionsKey((key) => key + 1);
       setFailure("");
       setErrors({});
       setNotice(
@@ -170,7 +183,7 @@ function ConnectedProfile({ context }: { context: ShellFederationContext }) {
     setNotice("");
     setErrors((current) => ({ ...current, [field]: undefined }));
   };
-  if (loaded && (!base || !base.fullName))
+  if (loaded && !base && !starting)
     return (
       <div className="rf-page rf-narrow">
         <div className="rf-page-heading">
@@ -189,16 +202,29 @@ function ConnectedProfile({ context }: { context: ShellFederationContext }) {
                 : "Your account"}
             </h2>
             <p>
-              No profile setup needed. Upload or create a resume to add
-              professional details.
+              No profile setup needed. Start a master profile to keep your
+              experience, education and skills in one place, or work from your
+              resumes.
             </p>
-            <Button
-              onClick={() =>
-                context.onNavigate?.(`/w/${context.activeWorkspace.id}/resumes`)
-              }
-            >
-              Open my resumes
-            </Button>
+            <div className="rf-profile-start">
+              <Button
+                onClick={() => {
+                  setStarting(true);
+                }}
+              >
+                Start my master profile
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  context.onNavigate?.(
+                    `/w/${context.activeWorkspace.id}/resumes`,
+                  )
+                }
+              >
+                Open my resumes
+              </Button>
+            </div>
           </div>
         </section>
       </div>
@@ -335,7 +361,8 @@ function ConnectedProfile({ context }: { context: ShellFederationContext }) {
                 <h3>Contact details stay separate</h3>
                 <p>
                   This form saves only your name, location and professional
-                  summary. Contact and section editing will follow.
+                  summary. Contact details are never part of your master profile
+                  or its download.
                 </p>
               </div>
             </div>
@@ -373,6 +400,31 @@ function ConnectedProfile({ context }: { context: ShellFederationContext }) {
               </Button>
             </div>
           </form>
+          {base ? (
+            <ProfileSections
+              key={sectionsKey}
+              client={sections}
+              resumes={resumes}
+              details={{
+                fullName: base.fullName,
+                location: base.location,
+                professionalSummary: base.professionalSummary,
+              }}
+              revision={base.revision}
+              onRevision={(revision) => {
+                setBase((current) => current && { ...current, revision });
+              }}
+              onReload={() => {
+                void reload();
+              }}
+              reducedMotion={context.reducedMotion}
+            />
+          ) : (
+            <p className="rf-profile-save-status">
+              Save your details to add experience, education, skills, projects
+              and certifications.
+            </p>
+          )}
         </>
       ) : null}
     </div>

@@ -1953,6 +1953,153 @@ try {
     'getComputedStyle(document.documentElement).getPropertyValue("--background").trim()==="#f5f3f8"',
   );
   await page.close();
+  // Master profile: sections, validation, reviewed import, duplicates and removal.
+  const fillLabel = (target, label, value) =>
+    target.eval(
+      ({ label, value }) => {
+        const scope = [...document.querySelectorAll("[role=dialog]")].at(-1);
+        const el = [...scope.querySelectorAll("label")].find((l) =>
+          l.textContent.trim().startsWith(label),
+        )?.control;
+        if (!el) throw new Error("Missing field: " + label);
+        const setter = Object.getOwnPropertyDescriptor(
+          el.tagName === "TEXTAREA"
+            ? HTMLTextAreaElement.prototype
+            : HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      { label, value },
+    );
+  const writes = `${events("profileWrite")}.length`;
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ]) {
+    const mp = await open("?view=master-profile", width, height);
+    await wait(mp, '!!document.querySelector(".rf-profile-sections")');
+    await check(
+      mp,
+      `${width}: master profile shows all five sections`,
+      () => document.querySelectorAll(".rf-profile-section").length === 5,
+    );
+    await click(mp, "Add role");
+    await wait(mp, '!!document.querySelector("[role=dialog] form")');
+    await click(mp, "Save role");
+    await wait(
+      mp,
+      '!!document.querySelector("[role=dialog] [aria-invalid=true]")',
+    );
+    await check(
+      mp,
+      `${width}: empty role names the missing field and focuses it`,
+      () =>
+        document.activeElement?.getAttribute("aria-invalid") === "true" &&
+        document
+          .querySelector("[role=dialog]")
+          .textContent.includes("Enter job title."),
+    );
+    await fillLabel(mp, "Job title", "Platform Engineer");
+    await fillLabel(mp, "Company or organization", "Example Co");
+    await fillLabel(mp, "Start", "2021-03");
+    await fillLabel(mp, "End", "2020");
+    await click(mp, "Save role");
+    await wait(
+      mp,
+      '!!document.querySelector("[role=dialog] [aria-invalid=true]")',
+    );
+    await check(
+      mp,
+      `${width}: end before start is caught before any write`,
+      `document.querySelector("[role=dialog]").textContent.includes("end date on or after") && ${writes}===0`,
+    );
+    await fillLabel(mp, "End", "2023-06");
+    await click(mp, "Save role");
+    await wait(
+      mp,
+      '!document.querySelector("[role=dialog]") && document.querySelector(".rf-profile-section").textContent.includes("Platform Engineer")',
+    );
+    await check(
+      mp,
+      `${width}: saved role is listed with one revisioned write`,
+      `${writes}===1 && document.body.innerText.includes("Added Platform Engineer · Example Co.")`,
+    );
+    await click(mp, "Import facts");
+    await click(mp, "Review facts");
+    await wait(mp, '!!document.querySelector(".rf-profile-import-list")');
+    await check(
+      mp,
+      `${width}: resume import is staged for review, nothing written`,
+      `(()=>{const t=document.querySelector("[role=dialog]").textContent;return t.includes("Backend Developer · Demo Systems")&&t.includes("Python")&&t.includes("Nothing is added until you choose.")&&!t.includes("Morgan")&&${writes}===1})()`,
+    );
+    const addLabel = await mp.eval(() =>
+      [...document.querySelectorAll("[role=dialog] button")]
+        .map((b) => b.textContent.trim())
+        .find((t) => /^Add \d+ selected$/.test(t)),
+    );
+    const picked = Number(/\d+/.exec(addLabel)[0]);
+    await click(mp, addLabel);
+    await wait(mp, '!document.querySelector("[role=dialog]")');
+    await check(
+      mp,
+      `${width}: only selected facts are added, one write each`,
+      `${writes}===${String(1 + picked)} && document.querySelector(".rf-profile-section").textContent.includes("Backend Developer")`,
+    );
+    await click(mp, "Import facts");
+    await click(mp, "Review facts");
+    await wait(mp, '!!document.querySelector(".rf-profile-import-list")');
+    await check(
+      mp,
+      `${width}: re-import flags duplicates and selects none`,
+      () =>
+        document
+          .querySelector("[role=dialog]")
+          .textContent.includes("Already in your profile") &&
+        [...document.querySelectorAll("[role=dialog] button")].some(
+          (b) => b.textContent.trim() === "Add 0 selected" && b.disabled,
+        ),
+    );
+    await click(mp, "Cancel");
+    await wait(mp, '!document.querySelector("[role=dialog]")');
+    await mp.eval(() =>
+      document
+        .querySelector('[aria-label="Remove Platform Engineer · Example Co"]')
+        .click(),
+    );
+    await wait(mp, '!!document.querySelector("[role=alertdialog]")');
+    await mp.eval(() =>
+      [...document.querySelectorAll("[role=alertdialog] button")]
+        .find((b) => b.textContent.trim() === "Remove")
+        .click(),
+    );
+    await wait(
+      mp,
+      '!document.querySelector("[role=alertdialog]") && !document.querySelector(".rf-profile-section").textContent.includes("Platform Engineer")',
+    );
+    await check(
+      mp,
+      `${width}: removal needs confirmation and keeps the page in bounds`,
+      `${writes}===${String(2 + picked)} && document.documentElement.scrollWidth <= innerWidth`,
+    );
+    await mp.screenshot({
+      path: resolve(out, `master-profile-${width}.jpg`),
+      quality: 80,
+    });
+    await mp.close();
+  }
+  const fresh = await open("?view=master-profile&profile-empty", 1440, 900);
+  await click(fresh, "Start my master profile");
+  await wait(fresh, '!!document.querySelector(".rf-profile-form")');
+  await check(
+    fresh,
+    "no profile: starting one shows details first, sections after saving",
+    () =>
+      !document.querySelector(".rf-profile-sections") &&
+      document.body.innerText.includes("Save your details to add experience"),
+  );
+  await fresh.close();
   writeFileSync(
     resolve(out, "browser-results.json"),
     JSON.stringify(

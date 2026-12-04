@@ -1,5 +1,15 @@
 # Current progress
 
+## Master profile sections — 2026-12-04
+
+On `codex/master-profile`. The profile page now edits all five professional sections (experience, education, skills, projects, certifications) under the existing profile-service routes, which the gateway now proxies. Field contracts moved to `packages/shared-types/src/profile-sections/` so the service and the page validate with the same Zod schemas. Every write carries the one shared profile revision; a conflict asks the user to reload instead of overwriting.
+
+Import is reviewed: pick a saved resume (or a profile download) and the page lists the visible facts it found, flags entries already in the profile and entries missing a required fact, and adds only the ones the user selects, one revisioned write each. Hidden resume content, contacts and identity are never read into the profile; skills from a resume record "Not stated" as the level rather than guessing. The download holds the basic details and section entries only — no contacts, IDs or account data. People with no profile can now start one from the profile page; sections appear after the details are saved.
+
+Verified: profile-mfe tests 13/13 (mapping, validation, client revisions, download/re-import); profile-service route tests 16/16 and database suite 106/106 on local PostgreSQL; gateway tests 12/12; UI harness 276/276 checks at 1440 and 390 px, including validation focus, staged import with no writes before confirmation, duplicate flags and confirmed removal.
+
+Open: education entries with only an end year (common on resumes) are flagged rather than imported, because the section contract requires a start date with an end date. LinkedIn PDF mapping, reorder and contact forms are not part of this change. The resume picker reads the first page of the library.
+
 ## Deploy health wait — 2026-12-04
 
 The deploy of `de74f99` (DOCX export, PR #13) was rolled back. All services were listening within about 90 seconds, but the app container stayed in `health: starting` for the full 4-minute wait. The restored release was also briefly reported unhealthy, then passed its probes about 4 minutes after it started. The public route stayed healthy afterwards.
@@ -39,7 +49,6 @@ The builder now opens in Improve. The latest current-version ATS evidence score 
 New assessments retain their trimmed JD in private owner-scoped metadata, verify it against its stored hash, and restore it for later tailoring without another assessment call. Historical rows without JD text stay readable. An explicitly selected JD takes precedence over older completed tailoring runs; another active job is disclosed and kept intact until the user finishes or cancels it. No scoring formula, model, provider configuration, migration or deployment change.
 
 Verified: resume frontend and owner-service builds, TypeScript and lint; 66 frontend unit tests; 9 owner-boundary tests; 208 synthetic browser checks, including default Improve, score/action geometry, visible guidance, saved-JD reuse, old metadata, completed/active prior jobs, dirty/error guards and preserved hover/icons/motion. Desktop/phone screenshots reviewed. Signed-in localhost verification showed Improve selected and ATS/JD controls visible without a click. No provider calls, merge or production deployment.
-
 
 ## Icon controls and coordinated motion — 2026-10-23
 
@@ -137,7 +146,7 @@ Native pnpm development remains running at localhost:3000. Changes remain uncomm
 - [x] Live paid-provider synthetic trial: five confirmed answers expanded a five-word project source into 85 professional words, with a summary and skills proposals. Independent fact/coverage review passed without correction. This is one targeted trial, not broad role calibration.
 - [x] Signed-in native browser: imported a fictional short resume with an empty project description, supplied five answers, confirmed them and received four proposals. Rejected the entry-tools proposal, saved the other three in a named independent copy, reloaded and downloaded a valid 47,043-byte one-page A4 PDF. Original remained version 1 with its original content. This fixture's local JD score went from 37 to 100 with all proposals; it does not establish employer ATS equivalence or a universal score guarantee.
 - [x] Worksheet/confirmation checked visually in light/dark and at 390×844. All five mobile fields were reachable; dialog scroll width equaled its 356px content width and footer actions stayed visible. Stage changes restore focus/scroll position. Temporary viewport and isolated preview files were removed; no authentication bypass or production demo route remains.
-- [ ] Broad role/career-length calibration, complete assistive-technology/reduced-motion coverage, reviewed master-profile import, long/export parity and commercial usage limits remain follow-on work. Full-page length depends on actual evidence; no generated experience or inflated score is promised.
+- [ ] Broad role/career-length calibration, complete assistive-technology/reduced-motion coverage, LinkedIn PDF mapping into the master profile, long/export parity and commercial usage limits remain follow-on work. Full-page length depends on actual evidence; no generated experience or inflated score is promised.
 
 Two clearly named synthetic QA resumes remain locally for inspection. No real resume/contact fixture or credential was sent in these tests or added to Git. The saved QA copy is open in the in-app browser. See [manual verification](../docs/full-resume-tailoring.md#manual-checklist).
 
