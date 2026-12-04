@@ -39,7 +39,8 @@ jobs:
       github.repository == 'nishank23/ResumeForge' &&
       github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUD_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # About 20 minutes of build and upload plus up to 60 minutes of deployment polling.
+    timeout-minutes: 90
     permissions:
       contents: read
       id-token: write
@@ -83,12 +84,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api repos/nishank23/ResumeForge/commits/main --jq .sha)" = "$GITHUB_SHA"
       - name: Deploy with backup, health checks and rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          # systemd owns the operation even if the SSH client disconnects.
-          gcloud compute ssh resumeforge-demo --tunnel-through-iap --ssh-key-expire-after=1h \
-            --command="sudo systemd-run --unit=resumeforge-deploy-$RELEASE_ID --collect --wait --pipe /bin/bash \"\$HOME/.resumeforge/releases/$RELEASE_ID/deploy-cloud.sh\" \"\$HOME/.resumeforge/releases/$RELEASE_ID\" '$RELEASE_ID'"
+        # systemd owns the operation and its output; the runner only polls over IAP.
+        run: bash docker/deploy-remote.sh "$RELEASE_ID"
       - name: Check the public route
         run: |
           curl --fail --silent --show-error --max-time 30 --retry 3 "$FORGE_PUBLIC_ORIGIN/api/v1/health"
