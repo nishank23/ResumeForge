@@ -1,5 +1,13 @@
 # Current progress
 
+## Dependency security patches — 2026-12-04
+
+On `codex/dep-security`. Same-major bumps: `hono` ^4.13.16, `@hono/node-server` ^1.19.19, `react-router` ^7.18.5, `vite` ^6.4.4, Prisma packages 7.10.1 (ships patched `deepmerge-ts`/`mysql2`). `pnpm-workspace.yaml` overrides set floors for transitive `cross-spawn`, `effect`, `fast-uri`, `source-map-js`, `adm-zip`, `undici` and `ws`. resume-service `@types/react` now matches its React 19.3.0 runtime, which keeps every workspace on one types version. `pnpm audit` went from 57 advisories (27 in production dependencies) to 4.
+
+Verified: uncached `turbo run lint typecheck test build`, 60/60 tasks and 418/418 tests; Prisma database suite 14/14 on local PostgreSQL. `pnpm peers check` shows only the earlier `eslint` 9 / `@eslint/js` 10 mismatch. The Prisma schema and migrations are unchanged, so the deploy schema fingerprint stays the same.
+
+Open: `zod` GHSA-mrhx-c7xc-m3w5 is fixed only in 4.6.6 (a major upgrade across 9 packages; request body limits bound the input). `@hono/node-server` GHSA-rmxm-3fg6-px4f is fixed only in 2.x and affects `serveStatic`, which no service uses. Dev-only `minimatch` needs a major through lint/type tooling.
+
 ## Saved PDF readability — 2026-10-26
 
 Implemented on `codex/resume-readability` from personal `main`. Improve now starts with Readability beside Job fit. The explicit check renders the actual current saved PDF and compares visible source fragments with extracted text/order. It shows a readable result or measured issues plus a plain-text page preview. Dirty/new resumes save first; opening/saving never automatically renders or calls AI. Existing hover AI, direct icons and JD tailoring remain. [Contract](../docs/resume-readability.md).
