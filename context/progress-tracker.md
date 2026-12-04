@@ -1,5 +1,26 @@
 # Current progress
 
+## Job posting links — 2026-12-04
+
+On `codex/jd-link-intake`. Job fit and Tailoring have an optional "Job posting link" field. "Read posting" calls `POST /api/v1/resume/job-link`, which fills the editable job description box. The user reviews the text, and can undo the import while it is unedited. No AI runs and nothing is stored until they start a check.
+
+Server guards are in `job-link.ts`:
+- https on port 443 only, with no credentials and no private-looking host names.
+- Every DNS answer must be a globally routable unicast address, and the socket is pinned to the checked address.
+- Each of at most 4 redirects is checked again.
+- HTML or plain text only, 2 MB after decompression, 12 seconds, no cookies.
+- 20 requests per user per hour.
+
+Extraction prefers schema.org `JobPosting` data and falls back to the page's main text without navigation. Failures, such as sign-in-only LinkedIn or Indeed pages, script-only pages and non-HTML links, say to paste the description instead. [Contract](../docs/api-reference.md#job-posting-links--2026-12-04).
+
+Verified:
+- Service tests 11/11: address ranges, URL forms (including numeric and IPv6 hosts), private DNS answers and redirects, redirect limit, extraction, sign-in walls, a gzip bomb, charsets, trimming, rate limit, and route auth, authorization, validation and error mapping.
+- Gateway 12/12; frontend unit 74/74.
+- Component browser suite: 272 checks, with link import, Undo and the error state in the tailoring dialog at 1440/768/390 px and in Job fit; screenshots reviewed.
+- One live read of `example.com` used the real HTTPS path and correctly reported no job description.
+
+Not checked: real job boards (Greenhouse, Lever, Workday).
+
 ## Saved DOCX export — 2026-12-04
 
 On `codex/docx-export`. The saved editor version now downloads as an editable Word file as well as a PDF. `GET /api/v1/resume/:id/docx?version=N` uses the same owner, version, audit, no-store and gateway contract as the PDF route, and both exports share the bounded two-worker render pool. `resume-docx-template.ts` renders with `docx` 9.16.2 from the same saved document. `resume-render-model.ts` now holds the visible-section, date and rich-text rules shared by the PDF template, the DOCX template and the readability projection, so all three agree on what is shown. The file carries no author metadata. XML-invalid control characters are removed, unsafe link schemes are rejected by the schema, and more than 200,000 characters or 15 MB fails as `export_too_large`.

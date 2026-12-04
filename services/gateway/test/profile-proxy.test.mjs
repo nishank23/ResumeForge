@@ -216,3 +216,34 @@ test("DELETE/restore proxy keeps scoped body and approved preflight", async () =
     preflight.headers.get("Access-Control-Allow-Methods").includes("DELETE"),
   );
 });
+
+test("job link reads reach the resume service as a JSON POST without cookies", async () => {
+  const calls = [];
+  const app = createGatewayApp(async (url, options) => {
+    calls.push({ url, options });
+    return new Response(
+      JSON.stringify({ error: { code: "job_link_blocked" } }),
+      {
+        status: 422,
+        headers: { "Content-Type": "text/html", "Set-Cookie": "x=y" },
+      },
+    );
+  });
+  const response = await app.request("/api/v1/resume/job-link", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer synthetic",
+      "Content-Type": "application/json",
+    },
+    body: '{"url":"https://jobs.example.com/1"}',
+  });
+  assert.equal(response.status, 422);
+  assert.equal(calls[0].url, "http://127.0.0.1:4003/api/v1/resume/job-link");
+  assert.equal(calls[0].options.redirect, "manual");
+  assert.equal(
+    await new Response(calls[0].options.body).text(),
+    '{"url":"https://jobs.example.com/1"}',
+  );
+  assert.equal(response.headers.get("Content-Type"), "application/json");
+  assert.equal(response.headers.get("Set-Cookie"), null);
+});

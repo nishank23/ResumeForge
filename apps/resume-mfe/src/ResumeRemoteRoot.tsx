@@ -67,6 +67,7 @@ export function ResumeRemoteRoot({
               api.atsAssessment(readinessId, signal),
             run: (jdText: string) =>
               api.runAtsAssessment(readinessId, readinessVersion, jdText),
+            fetchJobLink: api.fetchJobLink,
           }
         : undefined,
     [api, readinessId, readinessVersion],
@@ -120,6 +121,7 @@ export function ResumeRemoteRoot({
               },
               openCopy: (id: string) =>
                 context?.onNavigate?.(`/w/${workspaceId}/resumes/${id}`),
+              fetchJobLink: api.fetchJobLink,
             },
           }
         : undefined,

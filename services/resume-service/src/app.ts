@@ -10,6 +10,12 @@ import type { ActorResolution } from "@resume-forge/access-policy/server";
 import type { createResumeUseCases } from "./resume.js";
 import { ResumeError } from "./contracts.js";
 import {
+  createJobLinkFetcher,
+  createJobLinkLimiter,
+  JobLinkError,
+  type JobLinkResult,
+} from "./job-link.js";
+import {
   createAiUsageLimiter,
   type AiAction,
   type AiUsageLimiter,
@@ -21,9 +27,13 @@ export function createResumeApp(config: {
   personalEditorOnly?: boolean;
   appOrigin?: string;
   aiUsage?: AiUsageLimiter;
+  fetchJobLink?: (url: string) => Promise<JobLinkResult>;
+  jobLinkLimit?: (userId: string) => number;
 }) {
   const app = new Hono();
   const aiUsage = config.aiUsage ?? createAiUsageLimiter();
+  const fetchJobLink = config.fetchJobLink ?? createJobLinkFetcher();
+  const jobLinkLimit = config.jobLinkLimit ?? createJobLinkLimiter();
 
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -54,7 +64,7 @@ export function createResumeApp(config: {
       const allowed =
         (path === "/api/v1/resume" &&
           ["GET", "POST", "OPTIONS"].includes(method)) ||
-        (path === "/api/v1/resume/parse" &&
+        (["/api/v1/resume/parse", "/api/v1/resume/job-link"].includes(path) &&
           ["POST", "OPTIONS"].includes(method)) ||
         (/^\/api\/v1\/resume\/[0-9a-f-]{36}$/i.test(path) &&
           ["GET", "PUT", "DELETE", "OPTIONS"].includes(method)) ||
@@ -402,6 +412,50 @@ export function createResumeApp(config: {
     resume_unavailable: 503,
   };
 
+  // Reads a public job posting into text the user reviews; nothing is stored.
+  app.post("/api/v1/resume/job-link", async (c) => {
+    const requestId = randomUUID();
+    c.header("X-Request-Id", requestId);
+    const auth = await authenticate(c, requestId);
+    if (!auth.authenticated) return auth.response;
+    const body = z
+      .object({ url: z.string().min(1).max(2048) })
+      .strict()
+      .safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success)
+      return fail(c, "invalid_input", "Enter a job link.", 422, requestId);
+    try {
+      await config.resumes.authorizeUpload(auth.context);
+    } catch (error) {
+      if (error instanceof ResumeError)
+        return fail(
+          c,
+          error.code,
+          error.message,
+          statusMap[error.code] ?? 422,
+          requestId,
+        );
+      throw error;
+    }
+    const wait = jobLinkLimit(auth.context.actor.userId);
+    if (wait) {
+      c.header("Retry-After", String(wait));
+      return fail(
+        c,
+        "rate_limited",
+        "Too many job links this hour. Paste the job description instead.",
+        429,
+        requestId,
+      );
+    }
+    try {
+      return c.json({ data: await fetchJobLink(body.data.url), requestId });
+    } catch (error) {
+      if (error instanceof JobLinkError)
+        return fail(c, error.code, error.message, 422, requestId);
+      throw error;
+    }
+  });
   app.post("/api/v1/resume/:id/restore", async (c) => {
     const requestId = randomUUID();
     c.header("X-Request-Id", requestId);

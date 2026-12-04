@@ -131,6 +131,36 @@ qa.request = async (path, options = {}) => {
   const method = options.method ?? "GET";
   event("request", { path, method });
   let data;
+  if (path === "/api/v1/resume/job-link") {
+    const { url } = JSON.parse(String(options.body));
+    event("jobLink", { url });
+    if (qa.delayJobLink)
+      await new Promise((resolve) => {
+        qa.resolveJobLink = resolve;
+      });
+    // Synthetic responses only: a public posting, or a sign-in wall that falls back to paste.
+    return url.includes("signin")
+      ? new Response(
+          JSON.stringify({
+            error: {
+              code: "job_link_unavailable",
+              message:
+                "That page could not be opened. It may need sign-in or block automated access. Paste the job description instead.",
+            },
+          }),
+          { status: 422 },
+        )
+      : new Response(
+          JSON.stringify({
+            data: {
+              text: "Backend Engineer — Example Org\nBuild Python APIs and PostgreSQL data services for invoice review.\n• Maintain automated tests with pytest.",
+              title: "Backend Engineer",
+              host: "jobs.example.com",
+              truncated: false,
+            },
+          }),
+        );
+  }
   const exported = /\/(pdf|docx)\?version=(\d+)$/.exec(path);
   if (exported) {
     // Synthetic signatures only; the browser download itself is not inspected.
@@ -529,6 +559,8 @@ function Harness() {
         if (qa.pdfFails) throw new Error("Synthetic export unavailable.");
       },
       openCopy: (id) => event("openCopy", { id }),
+      fetchJobLink: (url) =>
+        createResumeApi(qa.request, ids.workspace).fetchJobLink(url),
     };
   }, [version]);
   const readability = useMemo(() => {
@@ -543,6 +575,7 @@ function Harness() {
     return {
       load: (signal) => api.atsAssessment(ids.source, signal),
       run: (text) => api.runAtsAssessment(ids.source, version, text),
+      fetchJobLink: api.fetchJobLink,
     };
   }, [version]);
   const save = async (next) => {

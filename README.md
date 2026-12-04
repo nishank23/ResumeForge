@@ -13,7 +13,7 @@
 | **Import** | Upload a text-based PDF, DOCX, TXT or Markdown resume. You review the extracted content before it is saved. |
 | **Edit** | Rich-text editor with undo/redo, three templates, saved versions, and PDF or Word (DOCX) download. |
 | **Readability** | Checks that the saved PDF's text can be extracted in the right order, and shows the exact text a parser sees. No AI involved. |
-| **Job fit** | Paste a job description and get a score based on which requirements your resume supports, with quoted evidence. |
+| **Job fit** | Paste a job description, or read it from a public job posting link, and get a score based on which requirements your resume supports, with quoted evidence. |
 | **Tailoring** | Gemini asks guided questions about your experience, uses only facts you confirm, and proposes changes one by one. The result is saved as a separate copy with its own PDF. |
 | **Profile** | Optional master profile for your professional details. Tailored resumes never change it silently. |
 

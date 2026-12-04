@@ -18,7 +18,7 @@ Initial delivery focuses on the individual resume workflow. Shared-workspace fea
 | Profile and import | [Profile API](services/profile-service/src/profile.ts), [file import](services/resume-service/src/upload.ts): optional basic profile UI, professional section APIs, reviewed PDF/DOCX/TXT/Markdown resume import. | Full profile-section UI and explicit reviewed master-profile import/export. Upload currently does not populate the master profile. |
 | Clone/generation/history | Legacy handlers exist in [resume use cases](services/resume-service/src/resume.ts). | Safe contracts, gateway/runtime integration and UI. Legacy `tailorResume` scores an existing resume; it is not an AI full-resume rewrite. Do not enable legacy routes wholesale. |
 | Cover letters, outreach, billing and personal job tracker | No active product flow or corresponding persisted subscription/application/cover-letter models. See [schema](packages/prisma-client/prisma/schema.prisma). | Build the proposed phases below. User-confirmed plan approval still precedes implementation. |
-| URL JD intake, DOCX output and actual exported-file checks | Paste JD and saved PDF and DOCX output exist. DOCX export is checked by parsing the generated file back (reading order, links, Unicode, nested lists). | Supported URL intake with paste fallback; page-break checks on exported files. DOCX import is not DOCX export. |
+| URL JD intake, DOCX output and actual exported-file checks | Paste JD, public job-link intake with paste fallback, and saved PDF and DOCX output exist. DOCX export is checked by parsing the generated file back (reading order, links, Unicode, nested lists). | Page-break checks on exported files. DOCX import is not DOCX export. |
 
 ## Product principles and decisions
 
@@ -56,7 +56,7 @@ Professional fact projections exclude personal identity/contact fields, source f
 ### Follow-on intake and export
 
 - Add reviewed professional master-profile section forms/import/export. LinkedIn-exported text PDFs use the existing intake pipeline; extraction confidence, field mapping and explicit merge are new work. This does not promise LinkedIn OAuth/API import or universal PDF/OCR support.
-- Add URL intake progressively for supported public pages. Validate scheme, resolved IPs, redirects, content type/size and timeout; prevent access to internal services. Unavailable or restricted LinkedIn/Indeed pages fall back to Paste JD; no authenticated scraping.
+- Add URL intake progressively for supported public pages (done 2026-12-04). Validate scheme, resolved IPs, redirects, content type/size and timeout; prevent access to internal services. Unavailable or restricted LinkedIn/Indeed pages fall back to Paste JD; no authenticated scraping.
 - Add DOCX export from the same saved content/template contract (done 2026-12-04). Extend actual PDF/DOCX extraction checks for reading order, supported text, Unicode and page breaks. Keep readability separate from job relevance; describe this as internal compatibility testing.
 - Build a synthetic evaluation corpus across roles, career lengths and layouts. Measure JD extraction accuracy, unsupported-claim rejection, useful rewrites and score stability before changing weights or claiming parity with another platform.
 
