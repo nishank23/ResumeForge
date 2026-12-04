@@ -59,6 +59,9 @@ deploy_release() {
   fi
   # This existing helper also restores the dump to a temporary verification database.
   "$backup"
+  # Right after image load and backup the 1 GB VM is swapping: a healthy release took 3m35s
+  # to pass its first probe (30s interval) and the next one exceeded 4m. Allow 8 minutes.
+  local app_wait=480
   docker tag "$old_app" forge-studio:ci-rollback
   docker tag "$old_web" forge-studio-web:ci-rollback
 
@@ -75,7 +78,7 @@ deploy_release() {
     docker tag "$old_app" forge-studio:cloud
     docker tag "$old_web" forge-studio-web:cloud
     local rollback_status=0
-    "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 240 app || rollback_status=1
+    "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout "$app_wait" app || rollback_status=1
     "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 60 web || rollback_status=1
     curl --fail --silent --max-time 15 http://127.0.0.1:8080/api/v1/health >/dev/null || rollback_status=1
     if (( rollback_status == 0 )); then
@@ -89,7 +92,7 @@ deploy_release() {
   trap rollback ERR HUP INT TERM
   docker tag "$app_tag" forge-studio:cloud
   docker tag "$web_tag" forge-studio-web:cloud
-  "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 240 app
+  "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout "$app_wait" app
   "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 60 web
   curl --fail --silent --max-time 15 http://127.0.0.1:8080/api/v1/health >/dev/null
   trap - ERR HUP INT TERM

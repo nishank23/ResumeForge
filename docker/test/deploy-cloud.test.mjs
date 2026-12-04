@@ -195,6 +195,11 @@ test("healthy release backs up first, changes only app/web, and records success"
       ),
     ),
   );
+  // The 1 GB VM swaps after image load and backup; the app gets 8 minutes to pass a probe.
+  assert.deepEqual(
+    starts(result).map((call) => call[call.indexOf("--wait-timeout") + 1]),
+    ["480", "60"],
+  );
   assert.ok(
     result.calls.findIndex((call) => call[0] === "resumeforge-backup") <
       result.calls.findIndex((call) => call.includes("up")),
@@ -264,6 +269,13 @@ test("rollback failure remains a failed release and requests operator attention"
   const result = trial("rollback");
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Rollback needs operator attention/);
+  // New app, then the restored app, each with the same 8-minute health allowance.
+  assert.deepEqual(
+    starts(result)
+      .filter((call) => call.at(-1) === "app")
+      .map((call) => call[call.indexOf("--wait-timeout") + 1]),
+    ["480", "480"],
+  );
   assert.equal(result.release, null);
 });
 test("invalid release identifiers are rejected before Docker or provider access", () => {
