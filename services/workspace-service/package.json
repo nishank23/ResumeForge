@@ -15,8 +15,8 @@
     "@resume-forge/prisma-client": "workspace:*",
     "@resume-forge/audit-contracts": "workspace:*",
     "pg": "8.16.3",
-    "hono": "^4.7.0",
-    "@hono/node-server": "^1.13.7",
+    "hono": "^4.13.16",
+    "@hono/node-server": "^1.19.19",
     "zod": "3.25.76",
     "@resume-forge/access-policy": "workspace:*"
   },
