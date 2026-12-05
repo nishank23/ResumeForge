@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AiUnavailable } from "./ats/ai.js";
+import { AiBusy, AiUnavailable } from "./ats/ai.js";
 import { randomUUID } from "node:crypto";
 import { Hono, type Context, type Next } from "hono";
 import { cors } from "hono/cors";
@@ -566,12 +566,13 @@ export function createResumeApp(config: {
         requestId,
       });
     } catch (error) {
-      // Client errors are rejected before a provider call, so they do not use quota.
+      // Client errors and a full local AI gate stop before any provider call, so they do not use quota.
       if (
         usage?.allowed &&
         (error instanceof SyntaxError ||
           error instanceof z.ZodError ||
-          error instanceof ResumeError)
+          error instanceof ResumeError ||
+          error instanceof AiBusy)
       )
         usage.release();
       if (error instanceof SyntaxError || error instanceof z.ZodError)

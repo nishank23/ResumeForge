@@ -10,6 +10,56 @@ User-approved, on `codex/remove-legacy`. The personal allowlist and the gateway 
 - A route test proves all 17 removed paths return 404.
 - The parse route now sets `X-Request-Id` before authentication, like the other routes.
 
+## Database suites fixed and run in CI — 2026-12-05
+
+On `codex/db-tests-ci`. Before, CI never ran a database suite, and the editor suite had 9 of 24 failing on `main`:
+- Tests posted to the retired `POST /jd-match` and `POST /readiness` routes, which answer 410 `assessment_retired`.
+- Tailoring tests hit the default 5 per day tailoring limit, because no AI usage limiter was injected.
+
+Test-only fixes in `editor.db.test.mjs`:
+- The harness injects `createAiUsageLimiter` with high limits and a synthetic Job fit client.
+- JD checks now use `/ats-assessment`: version scoping, replay without provider egress, consent, owner isolation, model-switch refresh, and revision conflicts.
+- Readiness evaluations and search vectors can only be created by the retired POST use cases, which still exist and feed the live GET, preferences and RLS paths. The tests now create them by calling those use cases directly as the owner, and also assert that the retired HTTP POSTs return 410 and do no provider work.
+- Two assertions now match the product since the Job fit change (2d75278): Job fit only shows an assessment of the current saved version, and a tailored copy carries no generic readiness score.
+- No isolation, RLS or audit assertion was removed.
+
+CI: `docker/ci-cloud.sh` builds the CI-only `db-checks` image (the pinned pgvector PG 18 image plus Node, pnpm and the built workspace). It runs `docker/db-checks.sh` with `--network none`, which starts a throwaway cluster on loopback and runs every database suite.
+
+Pass counts, local PostgreSQL, before and after:
+- editor: 15/24 before, 24/24 after.
+- Unchanged and passing: prisma-client 14/14, workspace 22/22, profile 106/106, resume `test:db` 35/35.
+- In the `db-checks` container (arm64, local Docker), all six suites passed in 28 s: the five above plus auth 12/12.
+
+## Uploads of 8–10 MB and slow reads — 2026-12-05
+
+On `codex/upload-limits`.
+- nginx accepted request bodies up to 11 MB, but the browser sends files as base64 JSON, so a 10 MB file is about 13.4 MB. Uploads of 8–10 MB got nginx's HTML 413. `client_max_body_size` is now 15m, matching resume-service's 15,000,000-byte parse limit. The web container's `/tmp` tmpfs, where nginx buffers request bodies, goes from 32m to 64m.
+- The upload worker loaded pdfjs-dist and mammoth for every file, including TXT and Markdown. It now imports each parser only in its own branch. A text parse dropped from 528 ms cold and 64 ms warm to 30 ms and 16 ms.
+- When the 8-second read limit fires, the service now returns 503 `resume_unavailable` with "Reading the file took too long. Retry." instead of calling the file unreadable, and the import dialog shows that message.
+
+Verified:
+- Five forced full `pnpm test` runs passed 30/30 tasks. "POST /api/v1/resume/parse succeeds with valid JSON" took 55–99 ms, against 674–1,175 ms in three runs on `main`. It did not fail locally on `main`; the risk is on slower CI and the VM.
+- Upload tests 6/6, including the timeout message with mocked timers. Resume client 76/76. Docker tests 22/22. Typecheck and lint pass.
+- Not verified on the VM: a real 8–10 MB upload through nginx. The web container's `mem_limit` is still 32m, and tmpfs pages count toward it, so two large uploads at once may hit that limit.
+
+## Busy AI gate no longer costs quota or fails tailoring — 2026-12-05
+
+On `codex/ai-busy-retry`. Resume-service allows two Gemini calls at a time per process; a third got `AiUnavailable("AI is busy")`. That error still used the user's daily AI quota, although nothing was sent, and a tailoring batch that met it was marked failed.
+
+Now the gate throws `AiBusy`, a subclass of `AiUnavailable`, so the 503 response is unchanged. `atsRequest` refunds the reserved quota on `AiBusy`. In `processTailoringJobs`, a busy batch has its lease released, its attempt count restored and its status set back to `queued`, without an audit event because nothing changed for the user. The next tick retries it; the run's expiry still ends a run that stays busy.
+
+Verified: new route test (a busy rewrite with a 1/day cap is followed by a successful one, then 429) and new editor DB test (the busy batch stays queued with the same attempts and no lease, then reaches `ready`). Both fail against the old code. Resume-service unit tests 169/169, `test:db` 35/35, typecheck and lint pass. Editor DB suite 16/25: the 9 failures are the same ones that fail on `main` (retired `/jd-match` and the default tailoring limit) and are fixed separately on `codex/db-tests-ci`.
+
+## Sign-in starts no longer fill server memory — 2026-12-05
+
+On `codex/oauth-stateless`. Auth-service kept every started Google sign-in in an in-memory map capped at 1,000 for 10 minutes. Anyone could call `GET /api/v1/auth/google/url` 1,000 times and block every sign-in with 429 "Sign-in is busy" for 10 minutes.
+
+The map is gone. The OAuth state, PKCE verifier and expiry now live in the existing httpOnly `oauth_binding` cookie (path `/api/v1/auth`, SameSite=Lax, Secure on https, 10 minutes). The callback requires the query `state` to equal the cookie's state and the expiry to be in the future before exchanging the code, then deletes the cookie. A forged or mismatched callback leaves the cookie, so it cannot cancel a real sign-in.
+
+Trade-off: the server no longer remembers used states. A callback replayed with a captured copy of the cookie now reaches Google, which rejects reused authorization codes. A normal browser has already dropped the cookie and gets `invalid_callback`.
+
+Verified: auth DB suite 13/13, with a new check that 2,000 URL requests all return 200 and a later sign-in still succeeds, and that missing, empty, mismatched and malformed state are rejected without a code exchange. With the old map restored, that check fails and later sign-ins are blocked. Actor tests 5/5, cloud cookie test 1/1, typecheck and lint pass.
+
 ## DOCX downloads and slow AI checks — 2026-12-05
 
 From the repository audit. On `codex/client-path-timeouts`:

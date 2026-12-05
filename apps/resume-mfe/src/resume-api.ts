@@ -437,7 +437,12 @@ export function createResumeApi(request: ApiRequest, workspaceId: string) {
                           : "Document exceeds the save limit. Shorten its content; your edits are kept."
                         : code === "not_found"
                           ? "This resume is no longer available."
-                          : "Could not load or save your resume. Retry when the service is available.",
+                          : code === "resume_unavailable" &&
+                              path.endsWith("/parse") &&
+                              message &&
+                              message.length <= 300
+                            ? message
+                            : "Could not load or save your resume. Retry when the service is available.",
       );
     }
     return envelope.data;
