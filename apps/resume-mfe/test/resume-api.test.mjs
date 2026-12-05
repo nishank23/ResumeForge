@@ -673,3 +673,43 @@ test("ATS client reports safe 401 and provider errors without exposing provider 
     );
   }
 });
+
+test("query-string routes built by the client pass the real session gate", async () => {
+  // The other tests inject a fake request; this one keeps the shared path allowlist in the loop.
+  const { createSessionController } = await import(
+    "../../../packages/shared/src/auth/session.ts"
+  );
+  const docx =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const seen = [];
+  const session = createSessionController({
+    exclusive: (operation) => operation(),
+    notifyLogout() {},
+    request: async (url) => {
+      if (url.endsWith("/refresh"))
+        return envelope({ accessToken: "a".repeat(64), expiresIn: 300 });
+      if (url.endsWith("/me"))
+        return envelope({ id, workspaceId, name: "Synthetic", isOnboarded: true });
+      seen.push(new URL(url).pathname + new URL(url).search);
+      if (url.includes("/pdf?"))
+        return new Response("%PDF-valid", {
+          headers: { "Content-Type": "application/pdf", "X-Resume-Version": "4" },
+        });
+      if (url.includes("/docx?"))
+        return new Response("PK\u0003\u0004valid", {
+          headers: { "Content-Type": docx, "X-Resume-Version": "4" },
+        });
+      return envelope([]);
+    },
+  });
+  await session.restore();
+  const api = createResumeApi(session.requestApi, workspaceId);
+  await api.download(id, 4, "pdf");
+  await api.download(id, 4, "docx");
+  await api.list(undefined, id);
+  assert.deepEqual(seen, [
+    `/api/v1/resume/${id}/pdf?version=4`,
+    `/api/v1/resume/${id}/docx?version=4`,
+    `/api/v1/resume?cursor=${id}`,
+  ]);
+});

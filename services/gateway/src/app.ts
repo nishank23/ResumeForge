@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { apiTimeoutMs } from "@resume-forge/shared-types";
 
 /** Local personal-profile transport. Domain authorization stays in profile-service. */
 export function createGatewayApp(
@@ -87,19 +88,7 @@ export function createGatewayApp(
             ? {}
             : { body: c.req.raw.body, duplex: "half" }),
           redirect: "manual",
-          signal: AbortSignal.timeout(
-            exportType
-              ? 30_000
-              : c.req.path.endsWith("/job-link")
-                ? 20_000
-                : c.req.path.endsWith("/readability") && c.req.method === "POST"
-                  ? 45_000
-                  : c.req.path.endsWith("/ats-assessment") ||
-                      c.req.path.endsWith("/jd-match") ||
-                      c.req.path.endsWith("/ai-rewrite")
-                    ? 60_000
-                    : 10_000,
-          ),
+          signal: AbortSignal.timeout(apiTimeoutMs(c.req.path, c.req.method)),
         },
       );
       const responseHeaders = new Headers({
