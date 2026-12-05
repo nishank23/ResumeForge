@@ -16,6 +16,9 @@ import {
 } from "../../../scripts/runtime-roles.mjs";
 import { createResumeUseCases } from "../dist/resume.js";
 import { createResumeApp } from "../dist/app.js";
+import { createAiUsageLimiter } from "../dist/ai-usage.js";
+import { ATS_RUBRIC } from "@resume-forge/shared-types";
+
 import { AiBusy } from "../dist/ats/ai.js";
 import { createGatewayApp } from "../../gateway/dist/app.js";
 import { loadResumeApi } from "../../../apps/resume-mfe/test/resume-api-loader.mjs";
@@ -91,9 +94,19 @@ test("owned editor persistence through client, gateway, service and restricted P
     };
     providers.tailor=async(source)=>{fullWriterCalls++;await beforeRewriteReturn();return {changes:source.fields.map(f=>({field:f.field,proposed:f.kind==="summary"&&!f.original?source.fields.find(v=>v.original)?.original??"":f.original.replace("in order to","to"),facts:[f.kind==="summary"&&!f.original?source.fields.find(v=>v.original)?.field:f.field]}))};};
     providers.verifyTailoring=async(source)=>{fullReviewCalls++;return {checks:source.fields.map(f=>({field:f.field,supported:true,complete:true}))};};
-    const resumes = createResumeUseCases(runtime,Date.now,undefined,providers);
+    // Synthetic Job fit service: one required JD line, cited from the first visible source.
+    let atsCalls=0;
+    const atsClient={model:"gemini-3.8-flash",assess:async(input)=>{
+      atsCalls++;
+      const source=input.sources.find(v=>v.text.trim()),jdQuote=input.jdText.split("\n").find(v=>v.trim()).trim();
+      return {rubricVersion:ATS_RUBRIC,model:atsClient.model,score:source?100:0,coverage:{required:{supported:source?1:0,total:1},preferred:{supported:0,total:0}},
+        requirements:[{id:"first",requirement:"First stated requirement",jdQuote,importance:"required",status:source?"supported":"missing",evidence:source?[{sourceId:source.id,quote:source.text.slice(0,40).trim()}]:[]}],warnings:[]};
+    }};
+    const resumes = createResumeUseCases(runtime,Date.now,undefined,providers,atsClient);
     const app = createResumeApp({
       personalEditorOnly: true,
+      // Production caps paid AI per user per day; these tests run far more requests than that.
+      aiUsage: createAiUsageLimiter({perDay:{tailoring:10000,assessment:10000,rewrite:10000},perMinute:10000,siteDaily:100000}),
       resumes,
       resolveActor: async (auth) => {
         const user = actors[auth?.replace("Bearer ", "")];
@@ -127,6 +140,11 @@ test("owned editor persistence through client, gateway, service and restricted P
       );
     const a = client("alice"),
       b = client("bob");
+    // POST /readiness and POST /jd-match are retired (410). Their use cases still produce the
+    // evaluations and vectors that the live GET/preferences routes and RLS read, so seed them as the owner.
+    const as=(user)=>({actor:{userId:actors[user].id,personalWorkspaceId:actors[user].personalWorkspace.id,expiresAt:Date.now()+60000},selectedWorkspaceId:actors[user].personalWorkspace.id,correlationId:randomUUID()});
+    const runReadiness=(user,id,expectedVersion)=>resumes.runReadiness(as(user),id,{expectedVersion});
+    const runJdMatch=(user,id,expectedVersion,jdText)=>resumes.runJdMatch(as(user),id,{expectedVersion,jdText,semantic:true,consent:true});
     let saved;
     const draft = blankResume("Synthetic Person");
     await t.test(
@@ -530,20 +548,21 @@ test("owned editor persistence through client, gateway, service and restricted P
       const record = await a.create(randomUUID(), blankResume("Synthetic Readiness"));
       assert.equal((await a.readiness(record.id)).evaluation, null);
       const before = await owner.resumeVersion.count({ where: { resumeId: record.id } });
-      const evaluated = await a.runReadiness(record.id, 1);
+      await assert.rejects(a.runReadiness(record.id, 1), e => e.code === "assessment_retired");
+      const evaluated = await runReadiness("alice", record.id, 1);
       assert.equal(evaluated.evaluation.score, 0);
       assert.equal(evaluated.evaluation.resumeVersion, 1);
       assert.ok(!JSON.stringify(evaluated).includes("Synthetic Readiness"));
-      assert.deepEqual(await a.runReadiness(record.id, 1), evaluated);
+      assert.deepEqual(await runReadiness("alice", record.id, 1), evaluated);
       const readyPath=`/api/v1/resume/${record.id}/readiness`;
       assert.equal((await gateway.request(readyPath)).status,401);
       assert.equal((await gateway.request(readyPath,{headers:{Authorization:"Bearer alice","X-Workspace-Id":actors.bob.personalWorkspace.id}})).status,403);
-      assert.equal((await gateway.request(readyPath,{method:"POST",headers:{Authorization:"Bearer alice","X-Workspace-Id":actors.alice.personalWorkspace.id,"Content-Type":"application/json"},body:JSON.stringify({expectedVersion:1,score:100})})).status,422);
-      assert.equal((await gateway.request(readyPath,{method:"POST",headers:{Authorization:"Bearer alice","X-Workspace-Id":actors.alice.personalWorkspace.id,"Content-Type":"application/json"},body:"{"})).status,422);
+      assert.equal((await gateway.request(readyPath,{method:"POST",headers:{Authorization:"Bearer alice","X-Workspace-Id":actors.alice.personalWorkspace.id,"Content-Type":"application/json"},body:JSON.stringify({expectedVersion:1,score:100})})).status,410);
+      assert.equal((await gateway.request(readyPath,{method:"POST",headers:{Authorization:"Bearer alice","X-Workspace-Id":actors.alice.personalWorkspace.id,"Content-Type":"application/json"},body:"{"})).status,410);
 
       assert.equal(await owner.resumeVersion.count({ where: { resumeId: record.id } }), before);
       await assert.rejects(b.readiness(record.id));
-      await assert.rejects(b.runReadiness(record.id, 1));
+      await assert.rejects(runReadiness("bob", record.id, 1));
       const issueId = evaluated.evaluation.checks[0].id;
       const dismissed = await a.setReadinessDismissed(record.id, 1, evaluated.evaluation.id, issueId, true);
       assert.equal(dismissed.evaluation.score, evaluated.evaluation.score);
@@ -552,9 +571,9 @@ test("owned editor persistence through client, gateway, service and restricted P
       const next = await a.save(record.id,1,blankResume("Synthetic Readiness"));
       const stale = await a.readiness(record.id);
       assert.equal(stale.currentVersion,2);assert.equal(stale.evaluation.resumeVersion,1);
-      await assert.rejects(a.runReadiness(record.id,1),e=>e.code==="revision_conflict");
+      await assert.rejects(runReadiness("alice",record.id,1),e=>e.code==="revision_conflict");
       await assert.rejects(a.setReadinessDismissed(record.id,2,evaluated.evaluation.id,issueId,true),e=>e.code==="revision_conflict");
-      const rechecked=await a.runReadiness(record.id,next.currentVersion);
+      const rechecked=await runReadiness("alice",record.id,next.currentVersion);
       assert.equal(rechecked.previous.id,evaluated.evaluation.id);
       assert.equal(rechecked.evaluation.resumeVersion,2);
       const persisted=await owner.resume.findUnique({where:{id:record.id}});
@@ -563,22 +582,22 @@ test("owned editor persistence through client, gateway, service and restricted P
       const rollbackRecord=await a.create(randomUUID(),blankResume("Synthetic audit rollback"));
       await admin.query('ALTER TABLE "AuditOutbox" ADD CONSTRAINT readiness_audit_reject CHECK (false) NOT VALID');
       try {
-        await assert.rejects(a.runReadiness(rollbackRecord.id,1));
+        await assert.rejects(runReadiness("alice",rollbackRecord.id,1));
         assert.equal((await a.readiness(rollbackRecord.id)).evaluation,null);
       } finally { await admin.query('ALTER TABLE "AuditOutbox" DROP CONSTRAINT readiness_audit_reject'); }
 
       await a.remove(record.id,2);
-      await assert.rejects(a.readiness(record.id));await assert.rejects(a.runReadiness(record.id,2));
+      await assert.rejects(a.readiness(record.id));await assert.rejects(runReadiness("alice",record.id,2));
     });
     await t.test("legacy readiness is readable but refreshes the rubric on the same saved version",async()=>{
       const record=await a.create(randomUUID(),blankResume("Synthetic Rubric Refresh"));
-      const current=await a.runReadiness(record.id,1);
+      const current=await runReadiness("alice",record.id,1);
       const legacy={...current.evaluation,rubricVersion:"readiness-v1",checks:current.evaluation.checks.filter(c=>c.scored!==false)};
       // Keep the same hash deliberately: rubric identity must independently gate replay.
       await owner.resume.update({where:{id:record.id},data:{atsBreakdown:{readiness:{evaluations:[legacy],dismissed:[]}}}});
       assert.equal((await a.readiness(record.id)).evaluation.rubricVersion,"readiness-v1");
       await assert.rejects(a.setReadinessDismissed(record.id,1,legacy.id,legacy.checks[0].id,true),e=>e.code==="revision_conflict");
-      const updated=await a.runReadiness(record.id,1);
+      const updated=await runReadiness("alice",record.id,1);
       assert.equal(updated.evaluation.rubricVersion,"readiness-v2");assert.notEqual(updated.evaluation.id,legacy.id);
       assert.equal(updated.previous.id,legacy.id);assert.equal(updated.evaluation.score,legacy.score);
       assert.equal(await owner.resumeVersion.count({where:{resumeId:record.id}}),1);
@@ -590,22 +609,24 @@ test("owned editor persistence through client, gateway, service and restricted P
       d.sections[1].entries=fromResumeContent({sections:[{id:"work",kind:"experience",label:"Experience",entries:[{id:"first",title:"Backend Engineer",description:"Built Python APIs in order to support operations.",technologies:"Python, PostgreSQL"},{id:"second",title:"Frontend Engineer",description:"Designed React interfaces for customers."}]}]}).sections[0].entries;
       d.sections[4].groups=[{id:"languages",label:"Languages",items:[{id:"python",text:"Python",hidden:false},{id:"postgres",text:"PostgreSQL",hidden:false}]}];
       const record=await a.create(randomUUID(),d),jd="Python Backend Engineer\nRequirements:\n- Python and PostgreSQL are required.\nResponsibilities:\n- Build Python APIs for operations.\n- Design PostgreSQL data storage.";
-      assert.equal((await a.jdMatch(record.id)).evaluation,null);
-      const general=await a.runReadiness(record.id,1),local=await a.runJdMatch(record.id,1,jd,false,false);
-      assert.equal(local.evaluation.analysis,"local");assert.equal(local.evaluation.resumeVersion,1);assert.ok(local.evaluation.components.some((c)=>c.weight===30));
-      assert.deepEqual(await a.runJdMatch(record.id,1,jd,false,false),local);assert.equal((await a.readiness(record.id)).evaluation.id,general.evaluation.id);
-      await assert.rejects(b.jdMatch(record.id));await assert.rejects(b.runJdMatch(record.id,1,jd,false,false));
-      await assert.rejects(a.runJdMatch(record.id,1,jd,true,false));
-      const semantic=await a.runJdMatch(record.id,1,jd,true,true);assert.equal(semantic.evaluation.model,"gemini-3.5-flash-lite");
+      assert.equal((await a.atsAssessment(record.id)).evaluation,null);
+      await assert.rejects(a.runJdMatch(record.id,1,jd,false,false),e=>e.code==="assessment_retired");
+      const general=await runReadiness("alice",record.id,1),calls=atsCalls,fit=await a.runAtsAssessment(record.id,1,jd);
+      assert.equal(atsCalls,calls+1);assert.equal(fit.evaluation.resumeVersion,1);assert.equal(fit.evaluation.assessment.score,100);
+      assert.deepEqual(await a.runAtsAssessment(record.id,1,jd),fit);assert.equal(atsCalls,calls+1,"same version and JD replay without provider egress");
+      assert.equal((await a.readiness(record.id)).evaluation.id,general.evaluation.id);
+      await assert.rejects(b.atsAssessment(record.id));await assert.rejects(b.runAtsAssessment(record.id,1,jd));assert.equal(atsCalls,calls+1);
+      const fitPath=`/api/v1/resume/${record.id}/ats-assessment`,fitHeaders={Authorization:"Bearer alice","X-Workspace-Id":actors.alice.personalWorkspace.id,"Content-Type":"application/json",Origin:"http://localhost:3000"};
+      assert.equal((await gateway.request(fitPath,{method:"POST",headers:fitHeaders,body:JSON.stringify({expectedVersion:1,jdText:jd,consent:false})})).status,422,"provider processing needs consent");
+      assert.equal(atsCalls,calls+1);
       // A provider model switch must not reuse a result made with the prior model.
       const persisted=await owner.resume.findUnique({where:{id:record.id}});
       const oldMeta=structuredClone(persisted.atsBreakdown);
-      oldMeta.jdMatching.evaluations.at(-1).model="gemini-3.8-flash";
+      oldMeta.atsAssessments.at(-1).assessment.model="gemini-previous";
       await owner.resume.update({where:{id:record.id},data:{atsBreakdown:oldMeta}});
-      const refreshed=await a.runJdMatch(record.id,1,jd,true,true);
-      assert.notEqual(refreshed.evaluation.id,semantic.evaluation.id);
-      assert.equal(refreshed.evaluation.model,"gemini-3.5-flash-lite");
-      assert.equal(refreshed.evaluation.retrieval.reusedChunks,2);
+      const refreshed=await a.runAtsAssessment(record.id,1,jd);
+      assert.notEqual(refreshed.evaluation.id,fit.evaluation.id);
+      assert.equal(refreshed.evaluation.assessment.model,atsClient.model);assert.equal(atsCalls,calls+2);
       const target={type:"entry",sectionId:d.sections[1].id,itemId:"first"};
       const count=rewriteCalls;await assert.rejects(a.requestRewrite(record.id,1,target,false));await assert.rejects(b.requestRewrite(record.id,1,target,true));assert.equal(rewriteCalls,count);
       const proposal=await a.requestRewrite(record.id,1,target);assert.equal(proposal.changes.length,1);assert.equal(proposal.model,"gemini-3.5-flash-lite");
@@ -613,10 +634,11 @@ test("owned editor persistence through client, gateway, service and restricted P
       await assert.rejects(b.applyRewrite(record.id,1,proposal.id));
       const applied=await a.applyRewrite(record.id,1,proposal.id);assert.equal(applied.currentVersion,2);assert.deepEqual(applied.draft.header,d.header);assert.deepEqual(applied.draft.sections[1].entries[1],d.sections[1].entries[1]);
       assert.deepEqual((await a.load(record.id)).content,applied.content);
-      assert.equal((await a.jdMatch(record.id)).evaluation.resumeVersion,1);
+      // Job fit shows only an assessment of the current saved version; version 1's result is not shown for version 2.
+      const afterApply=await a.atsAssessment(record.id);assert.equal(afterApply.currentVersion,2);assert.equal(afterApply.evaluation,null);
       const replay=await a.applyRewrite(record.id,1,proposal.id);assert.equal(replay.currentVersion,2);assert.equal(await owner.resumeVersion.count({where:{resumeId:record.id}}),2);
-      await assert.rejects(a.runJdMatch(record.id,1,jd,false,false),e=>e.code==="revision_conflict");
-      assert.equal((await a.runJdMatch(record.id,2,jd,false,false)).evaluation.resumeVersion,2);
+      await assert.rejects(a.runAtsAssessment(record.id,1,jd),e=>e.code==="revision_conflict");
+      assert.equal((await a.runAtsAssessment(record.id,2,jd)).evaluation.resumeVersion,2);
       const stale=await a.requestRewrite(record.id,2,{...target,itemId:"second"},true);
       await a.save(record.id,2,{...applied.draft,title:"Synthetic updated"});await assert.rejects(a.applyRewrite(record.id,2,stale.id),e=>e.code==="revision_conflict");
       beforeRewriteReturn=async()=>{const latest=await a.load(record.id);await a.save(record.id,latest.currentVersion,fromResumeContent(latest.content));};
@@ -626,7 +648,7 @@ test("owned editor persistence through client, gateway, service and restricted P
       try{await assert.rejects(a.requestRewrite(record.id,4,target,true));assert.equal(rewriteCalls,beforeCalls);}finally{await admin.query('ALTER TABLE "AuditOutbox" DROP CONSTRAINT ats_egress_audit_reject');}
       assert.equal(await owner.userContact.count(),0);
     });
-    await t.test("full tailoring crosses client/gateway/restricted DB, reviews choices, saves one independent copy and recomputes both rubrics", async () => {
+    await t.test("full tailoring crosses client/gateway/restricted DB, reviews choices, saves one independent copy and assesses it on its own version", async () => {
       const d = blankResume("Synthetic Tailoring Person");
       d.sampleContact = { email: "synthetic-private@example.invalid", phone: "+15555550123" };
       d.sections[1].entries = fromResumeContent({sections:[{id:"work",kind:"experience",entries:[{id:"tailor-work",title:"Engineer",description:"Built Python APIs in order to support operations.",startDate:"2020-01",endDate:"2022-12"}]}]}).sections[0].entries;
@@ -664,8 +686,9 @@ test("owned editor persistence through client, gateway, service and restricted P
       assert.deepEqual(copyDoc.header,d.header);assert.deepEqual(copyDoc.sampleContact,d.sampleContact);assert.deepEqual(copyDoc.sections[1],d.sections[1],"rejected text proposals stay original");
       assert.deepEqual(copyDoc.sections[4].groups[0].items.map(v=>v.id),["python-tailor","hidden-tailor","java-tailor"]);
       assert.deepEqual((await a.load(source.id)).content,source.content);assert.equal((await a.load(source.id)).currentVersion,1);
-      assert.equal((await a.runJdMatch(copy.id,1,jd,false,false)).evaluation.score,(await a.jdMatch(copy.id)).evaluation.score);
-      assert.equal((await a.readiness(copy.id)).evaluation.resumeVersion,1);
+      const copyFit=await a.runAtsAssessment(copy.id,1,jd);assert.deepEqual((await a.atsAssessment(copy.id)).evaluation,copyFit.evaluation);
+      // Generic readiness scores are retired: the copy carries none, and its Job fit is assessed on its own version.
+      assert.equal((await a.readiness(copy.id)).evaluation,null);
       assert.equal((await a.applyTailoring(source.id,1,requestId,selections,"Reviewed copy")).id,copy.id);
       assert.equal(await owner.resume.count({where:{ownerUserId:alice.id}}),count+1);assert.equal(await owner.resumeVersion.count({where:{resumeId:source.id}}),1);
       await assert.rejects(a.applyTailoring(source.id,1,requestId,[],"Reviewed copy"),e=>e.code==="revision_conflict");
@@ -791,12 +814,13 @@ test("owned editor persistence through client, gateway, service and restricted P
       d.sections[1].entries=fromResumeContent({sections:[{id:"work",kind:"experience",label:"Experience",entries:[{id:"entry",title:"Engineer",description:"Built Python APIs for operations."}]}]}).sections[0].entries;
       const record=await a.create(randomUUID(),d);
       const jd="Data Engineer\nRequirements:\n- Python and SQL are required.\nResponsibilities:\n- Build Python pipelines for operations.";
-      const first=await a.runJdMatch(record.id,1,jd,true,true);
+      const retired=embeddingCalls;await assert.rejects(a.runJdMatch(record.id,1,jd,true,true),e=>e.code==="assessment_retired");assert.equal(embeddingCalls,retired);
+      const first=await runJdMatch("alice",record.id,1,jd);
       assert.equal(first.evaluation.retrieval.indexedChunks,1);
       assert.equal(first.evaluation.retrieval.reusedChunks,0);
       assert.equal(first.evaluation.retrieval.hits.length,1);
-      const calls=embeddingCalls;await a.runJdMatch(record.id,1,jd,true,true);assert.equal(embeddingCalls,calls);
-      const second=await a.runJdMatch(record.id,1,jd+"\n- Maintain pipelines.",true,true);
+      const calls=embeddingCalls;await runJdMatch("alice",record.id,1,jd);assert.equal(embeddingCalls,calls);
+      const second=await runJdMatch("alice",record.id,1,jd+"\n- Maintain pipelines.");
       assert.equal(second.evaluation.retrieval.reusedChunks,1);
       assert.equal((await runtime.$queryRaw`SELECT count(*)::int AS count FROM "ResumeSearchChunk"`)[0].count,0,"unscoped runtime sees no vectors");
       const visible=async(user,workspace)=>runtime.$transaction(async tx=>{
@@ -807,18 +831,18 @@ test("owned editor persistence through client, gateway, service and restricted P
       assert.equal((await visible(alice.id,alice.personalWorkspace.id)).length,1);
       await a.save(record.id,1,d);
       assert.equal((await visible(alice.id,alice.personalWorkspace.id)).length,0,"old vectors invisible immediately after save");
-      await a.runJdMatch(record.id,2,jd,true,true);
+      await runJdMatch("alice",record.id,2,jd);
       assert.equal((await visible(alice.id,alice.personalWorkspace.id)).length,1);
       assert.equal((await admin.query('SELECT count(*)::int AS count FROM "ResumeSearchChunk" WHERE "resumeId"=$1',[record.id])).rows[0].count,1,"old cache purged on new index");
       beforeEmbeddingReturn=async()=>{await a.save(record.id,2,d);};
-      await assert.rejects(a.runJdMatch(record.id,2,jd+"\n- Design storage.",true,true),e=>e.code==="revision_conflict");beforeEmbeddingReturn=async()=>{};
+      await assert.rejects(runJdMatch("alice",record.id,2,jd+"\n- Design storage."),e=>e.code==="revision_conflict");beforeEmbeddingReturn=async()=>{};
       await a.remove(record.id,3);
       assert.equal((await admin.query('SELECT count(*)::int AS count FROM "ResumeSearchChunk" WHERE "resumeId"=$1',[record.id])).rows[0].count,0);
       await a.restore(record.id,3);
       assert.equal((await visible(alice.id,alice.personalWorkspace.id)).length,0,"restore requires new consented indexing");
       const beforeCalls=embeddingCalls;
       await admin.query('ALTER TABLE "AuditOutbox" ADD CONSTRAINT vector_audit_reject CHECK(false) NOT VALID');
-      try{await assert.rejects(a.runJdMatch(record.id,3,jd,true,true));assert.equal(embeddingCalls,beforeCalls);}finally{await admin.query('ALTER TABLE "AuditOutbox" DROP CONSTRAINT vector_audit_reject');}
+      try{await assert.rejects(runJdMatch("alice",record.id,3,jd));assert.equal(embeddingCalls,beforeCalls);}finally{await admin.query('ALTER TABLE "AuditOutbox" DROP CONSTRAINT vector_audit_reject');}
       assert.equal(await owner.userContact.count(),0);
     });
     await t.test("vector rollback and rebuild preserve immutable source, contacts and audit records",async()=>{
