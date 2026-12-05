@@ -14,7 +14,10 @@ const lifetime = 30 * 24 * 60 * 60;
 /** A just-rotated token may return once more when the browser lost the rotation response (reload, abort). */
 const rotationGraceMs = 30_000;
 
-/** Single-process local implementation. Restart invalidates pending OAuth and access tokens. */
+/** OAuth state, PKCE verifier and expiry (ms) live only in the binding cookie, so sign-in starts hold no server memory. */
+const bindingPattern = /^([\w-]{43})\.([\w-]{43,128})\.(\d{1,15})$/;
+
+/** Single-process local implementation. Restart invalidates access tokens. */
 export function createAuthApp({
   db,
   provider,
@@ -35,10 +38,6 @@ export function createAuthApp({
     secure: new URL(appOrigin).protocol === "https:",
   };
   const app = new Hono();
-  const pending = new Map<
-    string,
-    { verifier: string; binding: string; expires: number }
-  >();
   const access = new Map<string, { sessionId: string; expires: number }>();
   const activeGrant = (token: string | undefined) => {
     const grant = token ? access.get(hash(token)) : undefined;
@@ -55,8 +54,6 @@ export function createAuthApp({
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
-    for (const [key, value] of pending)
-      if (value.expires <= now()) pending.delete(key);
     for (const [key, value] of access)
       if (value.expires <= now()) access.delete(key);
     if (
@@ -138,33 +135,29 @@ export function createAuthApp({
         },
         503,
       );
-    if (pending.size >= 1000)
-      return c.json({ error: "Sign-in is busy. Try again shortly." }, 429);
     const state = generateState();
     const verifier = generateCodeVerifier();
-    const binding = randomBytes(32).toString("hex");
-    pending.set(state, {
-      verifier,
-      binding: hash(binding),
-      expires: now() + 600000,
-    });
-    setCookie(c, "oauth_binding", binding, { ...cookie, maxAge: 600 });
+    setCookie(
+      c,
+      "oauth_binding",
+      `${state}.${verifier}.${String(now() + 600_000)}`,
+      { ...cookie, maxAge: 600 },
+    );
     return c.json({ url: provider.authorizationURL(state, verifier) });
   });
   app.get("/api/v1/auth/google/callback", async (c) => {
-    const state = c.req.query("state") ?? "";
-    const transaction = pending.get(state);
-    const binding = getCookie(c, "oauth_binding");
-    if (!transaction || !binding || hash(binding) !== transaction.binding)
+    const [, state = "", verifier = "", expires = "0"] =
+      bindingPattern.exec(getCookie(c, "oauth_binding") ?? "") ?? [];
+    // A forged or stale callback leaves the cookie, so it cannot cancel a real sign-in.
+    if (!state || c.req.query("state") !== state || Number(expires) <= now())
       return c.redirect(failure("invalid_callback"));
-    pending.delete(state);
     deleteCookie(c, "oauth_binding", cookie);
     if (c.req.query("error")) return c.redirect(failure("cancelled"));
     const code = c.req.query("code");
     if (!provider || !code || code.length > 4096)
       return c.redirect(failure("invalid_callback"));
     try {
-      const identity = await provider.identity(code, transaction.verifier);
+      const identity = await provider.identity(code, verifier);
       const rawRefresh = randomBytes(32).toString("hex");
       await db.$transaction(async (tx) => {
         const account = await tx.oAuthAccount.findUnique({

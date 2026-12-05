@@ -128,7 +128,7 @@ Implemented internal boundary (separate from `/api/v1`, never forwarded by the g
 | POST   | `/auth/logout`            | Revoke the session and clear client credentials                                                                                                     |
 | GET    | `/auth/me`                | Minimal identity/session summary; no raw provider data                                                                                              |
 
-Google local redirect lands directly on auth-service port 4001; no authorization code is forwarded through the frontend. LinkedIn callback remains planned. Verify the actual provider configuration and supported scopes during F02. OAuth login does not imply full LinkedIn profile-import access. Session transport/cookies and account linking depend on D08/D10.
+Google local redirect lands directly on auth-service port 4001; no authorization code is forwarded through the frontend. The server keeps no pending sign-ins: `/auth/google/url` puts the OAuth state, PKCE verifier and a 10-minute expiry in the httpOnly `oauth_binding` cookie (path `/api/v1/auth`, SameSite=Lax, Secure on https). The callback requires the query `state` to equal the cookie's state before any code exchange, then deletes the cookie. A mismatched callback leaves the cookie, so it cannot cancel a real sign-in. LinkedIn callback remains planned. Verify the actual provider configuration and supported scopes during F02. OAuth login does not imply full LinkedIn profile-import access. Session transport/cookies and account linking depend on D08/D10.
 
 ## Profile service
 
