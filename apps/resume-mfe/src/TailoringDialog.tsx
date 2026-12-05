@@ -15,7 +15,8 @@ import {
   type TailoringFact,
   type JdState,
 } from "@resume-forge/shared-types";
-import type { SavedResume } from "./resume-api";
+import type { JobLinkResult, SavedResume } from "./resume-api";
+import { JobLinkImport } from "./JobLinkImport";
 import type { ResumeDraft } from "./editor-draft";
 import { RewriteTextChange } from "./RewriteTextChange";
 import { ResumePage } from "./ResumePage";
@@ -47,6 +48,7 @@ export interface TailoringServices {
   ) => Promise<SavedResume>;
   downloadCopy: (id: string, version?: number, title?: string) => Promise<void>;
   openCopy: (id: string) => void;
+  fetchJobLink?: (url: string) => Promise<JobLinkResult>;
 }
 const noop = () => {};
 export function TailoringDialog({
@@ -99,6 +101,13 @@ export function TailoringDialog({
     initializedChoices = useRef(""),
     initializedSaved = useRef("");
   const requestId = useRef<string | null>(null);
+  // A changed job description invalidates confirmed facts and the prepared questions.
+  const changeText = (value: string) => {
+    setText(value);
+    setFactsConfirmed(false);
+    setPreparation(null);
+    requestId.current = null;
+  };
   const isLive = () => live.current;
   const run = state?.run;
   const running = run?.status === "queued" || run?.status === "drafting";
@@ -512,15 +521,18 @@ export function TailoringDialog({
           ) : null}
           {step === "job" && !running ? (
             <div className="rf-tailoring-job">
+              {services.fetchJobLink ? (
+                <JobLinkImport
+                  read={services.fetchJobLink}
+                  current={text}
+                  disabled={busy}
+                  onText={changeText}
+                />
+              ) : null}
               <StudioPrompt
                 label="Target job description"
                 value={text}
-                onChange={(v) => {
-                  setText(v);
-                  setFactsConfirmed(false);
-                  setPreparation(null);
-                  requestId.current = null;
-                }}
+                onChange={changeText}
                 placeholder="Paste the role, responsibilities and required skills"
                 disabled={busy}
                 submitLabel="Tailor my resume"

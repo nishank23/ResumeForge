@@ -1,5 +1,18 @@
 # API reference
 
+## Job posting links — 2026-12-04
+
+`POST /api/v1/resume/job-link` with `{ "url": "https://…" }` reads a public job posting and returns `{ text, title?, host, truncated }`. The text fills the job description box in Job fit and Tailoring, where the user reviews and edits it. Nothing is stored and no AI runs until the user starts a check. It requires an authenticated personal workspace allowed to create resumes. Each user can make 20 requests per sliding hour; more return 429 with `Retry-After`. The gateway timeout is 20 seconds.
+
+Guards ([job-link.ts](../services/resume-service/src/job-link.ts)):
+
+- Only `https:` on the default port is accepted, without credentials. Single-label, `.local`, `.localhost` and `.internal` hosts are refused.
+- Every DNS answer must be a globally routable unicast address. Private, loopback, link-local, CGNAT, metadata, multicast, documentation, IPv4-mapped, NAT64, 6to4 and ULA ranges are refused, and the socket connects only to the checked address.
+- Each of at most 4 redirects is checked again.
+- Only `text/html`, `application/xhtml+xml` and `text/plain` are read, up to 2 MB after decompression, within 12 seconds. No cookies or credentials are sent.
+
+Extraction prefers schema.org `JobPosting` data, then the page's main text without navigation. Text is cut to 12,000 characters and flagged. Failures return 422 with `job_link_invalid`, `job_link_blocked`, `job_link_unavailable` or `job_link_unreadable` and a message that tells the user to paste the description instead. Sign-in pages such as LinkedIn or Indeed usually fail this way; there is no authenticated scraping.
+
 ## AI usage limits — 2026-11-21
 
 Paid Gemini requests are capped in resume-service before any work starts: POST `/api/v1/resume/:id/tailoring`, `/ats-assessment` and `/ai-rewrite`. GET requests, Apply/cancel, readability and PDF export are not counted.
@@ -31,6 +44,7 @@ All external paths below use the /api/v1 prefix. Current source: [gateway](../se
 | Gateway PUT | /profile/draft |
 | Gateway GET/POST | /resume |
 | Gateway POST | /resume/parse |
+| Gateway POST | /resume/job-link — public job posting to reviewable text. |
 | Gateway GET/PUT/DELETE | /resume/:id |
 | Gateway POST | /resume/:id/restore — undo tombstone; not saved-version restoration. |
 | Gateway GET | /resume/:id/pdf — current saved version stream. |

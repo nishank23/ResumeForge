@@ -5,11 +5,13 @@ import {
   DocumentStatus,
   RequestFeedback,
 } from "@resume-forge/shared";
-import type { AtsAssessmentState } from "./resume-api";
+import type { AtsAssessmentState, JobLinkResult } from "./resume-api";
+import { JobLinkImport } from "./JobLinkImport";
 
 export interface AtsJobFitServices {
   load: (signal?: AbortSignal) => Promise<AtsAssessmentState>;
   run: (jdText: string) => Promise<AtsAssessmentState>;
+  fetchJobLink?: (url: string) => Promise<JobLinkResult>;
 }
 
 /** Load saved evidence freely; request a paid assessment only after an explicit click. */
@@ -40,6 +42,11 @@ export function AtsJobFitPanel({
   const identity = useRef(0);
   const running = useRef(false);
   const editedRef = useRef(false);
+  const changeText = (value: string) => {
+    editedRef.current = true;
+    setText(value);
+    setEdited(true);
+  };
   useEffect(() => {
     const abort = new AbortController();
     const id = ++identity.current;
@@ -233,6 +240,14 @@ export function AtsJobFitPanel({
         >
           {editingJd || !evaluation || stale || savedJobNeedsText ? (
             <>
+              {services?.fetchJobLink ? (
+                <JobLinkImport
+                  read={services.fetchJobLink}
+                  current={text}
+                  disabled={busy}
+                  onText={changeText}
+                />
+              ) : null}
               <label className="rf-ats-jd-label" htmlFor="rf-ats-jd">
                 Job description
               </label>
@@ -245,9 +260,7 @@ export function AtsJobFitPanel({
                 disabled={busy}
                 placeholder="Paste the role you’re applying for"
                 onChange={(event) => {
-                  editedRef.current = true;
-                  setText(event.target.value);
-                  setEdited(true);
+                  changeText(event.target.value);
                 }}
               />
               <p className="rf-tool-hint" id="rf-ats-consent">

@@ -37,6 +37,7 @@ export function createGatewayApp(
   app.put("/api/v1/profile/draft", proxy);
   app.on(["GET", "POST"], "/api/v1/resume", proxy);
   app.post("/api/v1/resume/parse", proxy);
+  app.post("/api/v1/resume/job-link", proxy);
   app.on(["GET", "PUT", "DELETE"], "/api/v1/resume/:id", proxy);
   app.post("/api/v1/resume/:id/restore", proxy);
   app.get("/api/v1/resume/:id/pdf", proxy);
@@ -89,13 +90,15 @@ export function createGatewayApp(
           signal: AbortSignal.timeout(
             exportType
               ? 30_000
-              : c.req.path.endsWith("/readability") && c.req.method === "POST"
-                ? 45_000
-                : c.req.path.endsWith("/ats-assessment") ||
-                    c.req.path.endsWith("/jd-match") ||
-                    c.req.path.endsWith("/ai-rewrite")
-                  ? 60_000
-                  : 10_000,
+              : c.req.path.endsWith("/job-link")
+                ? 20_000
+                : c.req.path.endsWith("/readability") && c.req.method === "POST"
+                  ? 45_000
+                  : c.req.path.endsWith("/ats-assessment") ||
+                      c.req.path.endsWith("/jd-match") ||
+                      c.req.path.endsWith("/ai-rewrite")
+                    ? 60_000
+                    : 10_000,
           ),
         },
       );

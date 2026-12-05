@@ -1,0 +1,41 @@
+/* Job posting link: optional source for the job description text below it. */
+.rf-job-link {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.rf-job-link-label {
+  font-weight: 600;
+}
+.rf-job-link-label span {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.rf-job-link-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.rf-job-link-row > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rf-job-link-row > button {
+  flex: none;
+}
+.rf-job-link-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.rf-job-link-status[data-tone="error"] {
+  color: var(--destructive);
+}
+.rf-job-link-hint {
+  margin: 0;
+}

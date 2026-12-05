@@ -1,5 +1,26 @@
 # Current progress
 
+## Job posting links — 2026-12-04
+
+On `codex/jd-link-intake`. Job fit and Tailoring have an optional "Job posting link" field. "Read posting" calls `POST /api/v1/resume/job-link`, which fills the editable job description box. The user reviews the text, and can undo the import while it is unedited. No AI runs and nothing is stored until they start a check.
+
+Server guards are in `job-link.ts`:
+- https on port 443 only, with no credentials and no private-looking host names.
+- Every DNS answer must be a globally routable unicast address, and the socket is pinned to the checked address.
+- Each of at most 4 redirects is checked again.
+- HTML or plain text only, 2 MB after decompression, 12 seconds, no cookies.
+- 20 requests per user per hour.
+
+Extraction prefers schema.org `JobPosting` data and falls back to the page's main text without navigation. Failures, such as sign-in-only LinkedIn or Indeed pages, script-only pages and non-HTML links, say to paste the description instead. [Contract](../docs/api-reference.md#job-posting-links--2026-12-04).
+
+Verified:
+- Service tests 11/11: address ranges, URL forms (including numeric and IPv6 hosts), private DNS answers and redirects, redirect limit, extraction, sign-in walls, a gzip bomb, charsets, trimming, rate limit, and route auth, authorization, validation and error mapping.
+- Gateway 12/12; frontend unit 74/74.
+- Component browser suite: 272 checks, with link import, Undo and the error state in the tailoring dialog at 1440/768/390 px and in Job fit; screenshots reviewed.
+- One live read of `example.com` used the real HTTPS path and correctly reported no job description.
+
+Not checked: real job boards (Greenhouse, Lever, Workday).
+
 ## Deploy no longer depends on the SSH session — 2026-12-04
 
 The deploy of `3032138` failed without changing production. The IAP SSH session dropped about two minutes in, but the VM unit kept running because systemd owned it. Its output was still piped to that dead session (`systemd-run --pipe`). When the backup helper printed its final line at 19:37, the write failed, the helper exited non-zero and the deploy stopped before swapping images. Production stayed on `cb22356`. The VM journal shows the unit exited with status 1; `systemctl show` had reported "success" only because `--collect` had already removed the unit.

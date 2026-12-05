@@ -1953,6 +1953,99 @@ try {
     'getComputedStyle(document.documentElement).getPropertyValue("--background").trim()==="#f5f3f8"',
   );
   await page.close();
+  // Job posting link: fills editable text without AI, offers Undo, fails with a paste fallback.
+  for (const [width, height] of [
+    [1440, 900],
+    [768, 1024],
+    [390, 844],
+  ]) {
+    page = await openWriting("?view=tailoring", width, height);
+    await wait(page, '!!document.querySelector(".rf-job-link input")');
+    const jobText =
+      'document.querySelector(".rf-tailoring-job textarea").value';
+    const original = await page.eval(jobText);
+    await check(
+      page,
+      `${width}: job link field and button share one row inside the dialog`,
+      () => {
+        const input = document
+          .querySelector(".rf-job-link input")
+          .getBoundingClientRect();
+        const button = document
+          .querySelector(".rf-job-link-row button")
+          .getBoundingClientRect();
+        const dialog = document
+          .querySelector("[role=dialog]")
+          .getBoundingClientRect();
+        return (
+          Math.abs(
+            input.top + input.height / 2 - (button.top + button.height / 2),
+          ) <= 2 &&
+          input.right <= button.left &&
+          input.width >= 120 &&
+          button.right <= dialog.right &&
+          document.documentElement.scrollWidth <= innerWidth
+        );
+      },
+    );
+    await fill(page, ".rf-job-link input", "https://jobs.example.com/backend");
+    await click(page, "Read posting");
+    await wait(page, `${jobText}.startsWith("Backend Engineer — Example Org")`);
+    await check(
+      page,
+      `${width}: posting text fills the editable job description; no AI request or run starts`,
+      `document.querySelector(".rf-job-link-status").textContent.includes("Read from jobs.example.com") && ${events("jobLink")}.length===1 && ${events("start")}.length===0 && !${events("request")}.some(e=>/jd-match|tailoring|ats-assessment/.test(e.path)&&e.method==="POST")`,
+    );
+    if (width === 1440)
+      await page.screenshot({
+        path: resolve(out, `job-link-${width}.jpg`),
+        quality: 88,
+      });
+    await click(page, "Undo");
+    await check(
+      page,
+      `${width}: Undo restores the previous job description`,
+      `${jobText}===${JSON.stringify(original)} && !document.querySelector(".rf-job-link-status")`,
+    );
+    await fill(page, ".rf-job-link input", "https://jobs.example.com/signin");
+    await click(page, "Read posting");
+    await wait(
+      page,
+      '!!document.querySelector(".rf-job-link-status[role=alert]")',
+    );
+    await check(
+      page,
+      `${width}: a sign-in wall explains the paste fallback and leaves the text unchanged`,
+      `document.querySelector(".rf-job-link-status").textContent.includes("Paste the job description instead") && ${jobText}===${JSON.stringify(original)} && document.querySelector(".rf-job-link input").getAttribute("aria-invalid")==="true"`,
+    );
+    await page.screenshot({
+      path: resolve(out, `job-link-error-${width}.jpg`),
+      quality: 88,
+    });
+    await page.close();
+  }
+  page = await open("", 1440, 900);
+  await click(page, "Job fit");
+  await wait(
+    page,
+    '!!document.querySelector(".rf-ats-job-fit .rf-job-link input")',
+  );
+  await fill(page, ".rf-job-link input", "https://jobs.example.com/backend");
+  await click(page, "Read posting");
+  await wait(
+    page,
+    'document.querySelector(".rf-ats-jd-input").value.startsWith("Backend Engineer — Example Org")',
+  );
+  await check(
+    page,
+    "job fit reads a posting into its job description without a paid check",
+    `${events("atsRun")}.length===0 && !${events("request")}.some(e=>e.path.endsWith("/ats-assessment")&&e.method==="POST") && !document.querySelector(".rf-ats-job-actions button").disabled`,
+  );
+  await page.screenshot({
+    path: resolve(out, "job-link-job-fit-1440.jpg"),
+    quality: 88,
+  });
+  await page.close();
   writeFileSync(
     resolve(out, "browser-results.json"),
     JSON.stringify(

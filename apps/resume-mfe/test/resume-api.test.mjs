@@ -433,6 +433,63 @@ test("DOCX downloads request the Word route and validate its type, version and Z
     );
 });
 
+test("job links post only the trimmed URL and surface server reasons with a paste fallback", async () => {
+  const sent = [];
+  const api = createResumeApi(async (path, init) => {
+    sent.push([path, init.method, init.body]);
+    return envelope({
+      text: "Senior Engineer\nBuild synthetic APIs.",
+      title: "Senior Engineer",
+      host: "jobs.example.com",
+      truncated: true,
+    });
+  }, workspaceId);
+  assert.deepEqual(await api.fetchJobLink("  https://jobs.example.com/1 "), {
+    text: "Senior Engineer\nBuild synthetic APIs.",
+    title: "Senior Engineer",
+    host: "jobs.example.com",
+    truncated: true,
+  });
+  assert.deepEqual(sent, [
+    [
+      "/api/v1/resume/job-link",
+      "POST",
+      JSON.stringify({ url: "https://jobs.example.com/1" }),
+    ],
+  ]);
+  const failing = (status, error) =>
+    createResumeApi(
+      async () => new Response(JSON.stringify({ error }), { status }),
+      workspaceId,
+    ).fetchJobLink("https://jobs.example.com/1");
+  await assert.rejects(
+    failing(422, {
+      code: "job_link_blocked",
+      message: "That link points to a private network. Paste the job description instead.",
+    }),
+    { code: "job_link_blocked", message: /private network/ },
+  );
+  await assert.rejects(
+    failing(429, { code: "rate_limited", message: "Too many job links this hour." }),
+    { message: "Too many job links this hour." },
+  );
+  await assert.rejects(failing(401, { code: "unauthenticated" }), {
+    message: "Sign in again to read a job link.",
+  });
+  // Unknown codes or oversized messages fall back to a fixed sentence.
+  await assert.rejects(
+    failing(503, { code: "resume_unavailable", message: "x".repeat(400) }),
+    { message: "Could not read that link. Paste the job description instead." },
+  );
+  for (const data of [{ text: "" }, { text: "x".repeat(12_001) }, null])
+    await assert.rejects(
+      createResumeApi(async () => envelope(data), workspaceId).fetchJobLink(
+        "https://jobs.example.com/1",
+      ),
+      { code: "invalid_response" },
+    );
+});
+
 test("readiness client rejects invalid identifiers and malformed assessment results", async()=>{
  const result={currentVersion:1,evaluation:null,previous:null,dismissed:[]};
  const api=createResumeApi(async()=>envelope(result),workspaceId);
