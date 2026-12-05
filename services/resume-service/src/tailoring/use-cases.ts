@@ -350,6 +350,8 @@ export function createTailoringUseCases(options: {
         status: { not: "deleted" },
         atsBreakdown: { path: ["tailoring", "active"], equals: true },
       },
+      // Each claim rereads the row under its lock; the scan needs only IDs.
+      select: { id: true },
       take: 10,
       orderBy: { updatedAt: "asc" },
     });

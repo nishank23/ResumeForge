@@ -293,6 +293,8 @@ export function createResumeUseCases(
         workspaceId: context.actor.personalWorkspaceId,
       },
       ...(boundary ? { cursor: { id: boundary.id }, skip: 1 } : {}),
+      // The list never shows AI history, which can hold up to 2 MB per resume.
+      omit: { atsBreakdown: true },
       take: 50,
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     });
