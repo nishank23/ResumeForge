@@ -21,16 +21,18 @@ const questions = [...experienceQuestions, ...previousExperienceQuestions];
 export function TailoringExperience({
   doc,
   answers,
+  terms,
   disabled,
   onChange,
 }: {
   doc: EditorDocument;
   answers: ExperienceAnswer[];
+  terms: readonly string[];
   disabled: boolean;
   onChange: (answers: ExperienceAnswer[]) => void;
 }) {
   const entries = experienceEntries(doc);
-  const prompts = experiencePrompts(doc);
+  const prompts = experiencePrompts(doc, terms);
   const [position, setPosition] = useState(0);
   const [editing, setEditing] = useState<AnswerTarget | null>(null);
   const prompt = prompts[position];
