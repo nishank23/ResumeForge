@@ -58,6 +58,16 @@ entry.bullets = [
   },
 ];
 work.entries.push(entry);
+if (mode === "tailoring") {
+  // An earlier role the JD never names: optional questions must still start with Backend Developer.
+  const support = emptyEntry("support-role");
+  support.title = "Support Analyst";
+  support.subtitle = "Demo Retail";
+  support.description = summaryFromText(
+    "Answered customer tickets and updated help articles.",
+  );
+  work.entries.unshift(support);
+}
 const education = fixture.sections.find((s) => s.kind === "education"),
   degree = emptyEntry("degree");
 degree.title = "Example University";
