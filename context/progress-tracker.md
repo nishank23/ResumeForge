@@ -1,5 +1,13 @@
 # Current progress
 
+## Busy AI gate no longer costs quota or fails tailoring — 2026-12-05
+
+On `codex/ai-busy-retry`. Resume-service allows two Gemini calls at a time per process; a third got `AiUnavailable("AI is busy")`. That error still used the user's daily AI quota, although nothing was sent, and a tailoring batch that met it was marked failed.
+
+Now the gate throws `AiBusy`, a subclass of `AiUnavailable`, so the 503 response is unchanged. `atsRequest` refunds the reserved quota on `AiBusy`. In `processTailoringJobs`, a busy batch has its lease released, its attempt count restored and its status set back to `queued`, without an audit event because nothing changed for the user. The next tick retries it; the run's expiry still ends a run that stays busy.
+
+Verified: new route test (a busy rewrite with a 1/day cap is followed by a successful one, then 429) and new editor DB test (the busy batch stays queued with the same attempts and no lease, then reaches `ready`). Both fail against the old code. Resume-service unit tests 169/169, `test:db` 35/35, typecheck and lint pass. Editor DB suite 16/25: the 9 failures are the same ones that fail on `main` (retired `/jd-match` and the default tailoring limit) and are fixed separately on `codex/db-tests-ci`.
+
 ## DOCX downloads and slow AI checks — 2026-12-05
 
 From the repository audit. On `codex/client-path-timeouts`:

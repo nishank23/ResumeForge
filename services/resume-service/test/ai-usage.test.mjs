@@ -8,6 +8,7 @@ import {
 } from "../dist/ai-usage.js";
 import { createResumeApp } from "../dist/app.js";
 import { ResumeError } from "../dist/contracts.js";
+import { AiBusy } from "../dist/ats/ai.js";
 
 const DAY = 86_400_000;
 const limits = {
@@ -164,4 +165,41 @@ test("routes return 429 with Retry-After, count only paid POSTs and refund clien
   const before = calls;
   assert.equal((await post("ats-assessment")).status, 429);
   assert.equal(calls, before, "A limited request never reaches the use case");
+});
+
+test("a busy AI gate refunds the reserved rewrite quota", async () => {
+  const actor = { userId: randomUUID(), personalWorkspaceId: randomUUID() };
+  let calls = 0;
+  let busy = true;
+  const app = createResumeApp({
+    personalEditorOnly: true,
+    appOrigin: "http://localhost:3000",
+    aiUsage: createAiUsageLimiter({
+      perDay: { tailoring: 1, assessment: 1, rewrite: 1 },
+      perMinute: 10,
+      siteDaily: 100,
+    }),
+    resolveActor: async () => ({ status: "authenticated", actor }),
+    resumes: {
+      requestRewrite: async () => {
+        calls++;
+        if (busy) throw new AiBusy();
+        return { ok: true };
+      },
+    },
+  });
+  const rewrite = () =>
+    app.request(`http://localhost/api/v1/resume/${randomUUID()}/ai-rewrite`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+  const first = await rewrite();
+  assert.equal(first.status, 503);
+  assert.match((await first.json()).error.message, /AI is busy/);
+  busy = false;
+  // With a 1/day cap, this only succeeds if the busy call gave its slot back.
+  assert.equal((await rewrite()).status, 200);
+  assert.equal((await rewrite()).status, 429);
+  assert.equal(calls, 2);
 });
