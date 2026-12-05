@@ -105,6 +105,9 @@ deploy_release() {
   docker image ls --format '{{.Repository}}:{{.Tag}}' |
     grep -E '^forge-studio(-web)?:release-' | grep -vxF -e "$app_tag" -e "$web_tag" |
     while read -r old_tag; do docker image rm "$old_tag" >/dev/null 2>&1 || true; done || true
+  # Moving ci-rollback leaves the image it pointed to with no tag, and nothing else deletes it.
+  # Prune removes only untagged images; it skips this release, ci-rollback and any container's image.
+  docker image prune --force >/dev/null 2>&1 || true
   echo "Release $release_id is healthy. Previous images remain tagged ci-rollback."
 }
 

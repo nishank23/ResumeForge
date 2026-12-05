@@ -180,6 +180,10 @@ const removedImages = (result) =>
   result.calls
     .filter((call) => call[0] === "docker" && call[1] === "image" && call[2] === "rm")
     .map((call) => call.at(-1));
+const prunes = (result) =>
+  result.calls.filter(
+    (call) => call[0] === "docker" && call[1] === "image" && call[2] === "prune",
+  );
 
 test("healthy release backs up first, changes only app/web, and records success", () => {
   const result = trial("success");
@@ -221,6 +225,12 @@ test("healthy release backs up first, changes only app/web, and records success"
     "forge-studio:release-old-1",
     "forge-studio-web:release-old-1",
   ]);
+  // The image that just lost ci-rollback is untagged; only a healthy release prunes it.
+  assert.deepEqual(prunes(result), [["docker", "image", "prune", "--force"]]);
+  assert.ok(
+    result.calls.indexOf(prunes(result)[0]) >
+      result.calls.findLastIndex((call) => call.includes("up")),
+  );
 });
 for (const mode of ["app", "web"])
   test(`${mode} startup failure restores both previous images`, () => {
@@ -236,6 +246,7 @@ for (const mode of ["app", "web"])
     assert.equal(result.failureLog.mode, 0o600);
     assert.match(result.stderr, /Failed app logs saved on the VM/);
     assert.deepEqual(removedImages(result), []);
+    assert.deepEqual(prunes(result), []);
   });
 for (const mode of [
   "backup",
@@ -251,6 +262,7 @@ for (const mode of [
     assert.notEqual(result.status, 0, result.stdout);
     assert.equal(starts(result).length, 0);
     assert.equal(removedImages(result).length, 0);
+    assert.equal(prunes(result).length, 0);
     assert.deepEqual(
       [result.state.app, result.state.web, result.release],
       ["old-app", "old-web", null],
@@ -269,6 +281,7 @@ test("rollback failure remains a failed release and requests operator attention"
   const result = trial("rollback");
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Rollback needs operator attention/);
+  assert.deepEqual(prunes(result), []);
   // New app, then the restored app, each with the same 8-minute health allowance.
   assert.deepEqual(
     starts(result)

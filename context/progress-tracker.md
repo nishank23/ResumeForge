@@ -1,5 +1,13 @@
 # Current progress
 
+## Deploy image leak; #29 deployed — 2026-12-05
+
+The first deploy of `ae14a45` (#29) stopped at the disk check before any change: 2.0 GB free of 30 GB. Ten untagged old app/web images held about 14 GB. Each deploy moves `ci-rollback` to the image it replaces; the previous rollback image had already lost its `release-*` tag, so it was left with no tag, and the cleanup only removed `release-*` tags. Backups were not the cause (20 archives, 4.7 MB).
+
+With approval, the ten images were removed by ID (`docker image rm`, no force), leaving 16 GB free. The current release, `ci-rollback`, `forge-studio:cloud-sequential` (still used by the stopped bootstrap and credentials containers) and the database image were kept. The re-run deploy succeeded: release `ae14a45…-2` is healthy and public health returns 200. As expected, the old script then left the previous rollback pair untagged (about 1.8 GB).
+
+On `codex/deploy-image-leak`: after a healthy release, `deploy-cloud.sh` runs `docker image prune --force`, which removes only untagged images that no container uses. Its first healthy deploy removes the pair above. Deploy tests 12/12; the healthy-release case fails without the prune, and failed, rolled-back and preflight-stopped releases prune nothing.
+
 ## Optional tailoring questions follow the JD again — 2026-12-05
 
 On `codex/experience-jd-ranking`, after #29.
