@@ -1,5 +1,16 @@
 # Current progress
 
+## Optional tailoring questions follow the JD again — 2026-12-05
+
+On `codex/experience-jd-ranking`, based on `codex/audit-fixes` (#29).
+- **Why.** #29 removed the `/jd-match` preflight, which had supplied the JD terms, so the optional "Add experience I left out" questions fell back to resume order.
+- **Shared JD reading.** Sanitizing, section splitting and the keyword catalog moved unchanged from `services/resume-service/src/jd-parser.ts` to `packages/resume-core/src/jd-terms.ts`. `parseJdText` now builds on `readJdText`, so the server and the browser share one implementation.
+- **Ranking.** `jdTerms(text)` returns the keyword set the retired local match scored: the required terms when the JD labels any, otherwise every catalog term it names. `TailoringDialog` memoizes it on the pasted text and passes it to `experiencePrompts`. Entries that mention a term get questions first. Entries with no match are skipped while any entry matches. With no match, resume order remains. The cap stays at three questions.
+- **No request.** Ranking runs in the browser. Start still sends the JD and only confirmed facts.
+- **Harness.** The synthetic tailoring view lists an unrelated Support Analyst role before Backend Developer.
+
+Verified: resume-core tests 17/17, resume MFE tests 77/77 and resume-service tests 139/139, including the unchanged JD parser tests. Lint and typecheck pass for those three packages, and the workspace builds. New tests: `jdTerms` keeps only labelled required terms and otherwise returns all, with aliases and word boundaries; a pasted JD moves a matching entry ahead of an earlier unrelated one. In the synthetic harness, questions 1–3 cover Backend Developer and Invoice Review Tool, never the earlier Support Analyst. A JD that names no saved role puts Support Analyst first. No request was logged. The full browser UI suite passed 274 checks, including two new ranking checks.
+
 ## Audit fixes 1–3: tailoring start, paid AI quota, list load — 2026-12-05
 
 On `codex/audit-fixes`, from the repo audit.
