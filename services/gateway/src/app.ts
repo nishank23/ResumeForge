@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { apiTimeoutMs } from "@resume-forge/shared-types";
+import { API_ROUTES, type ApiRoute } from "@resume-forge/shared-types";
 
 /** Local personal-profile transport. Domain authorization stays in profile-service. */
 export function createGatewayApp(
@@ -34,27 +34,9 @@ export function createGatewayApp(
       },
     }),
   );
-  app.on(["GET", "POST", "PUT"], "/api/v1/profile", proxy);
-  app.put("/api/v1/profile/draft", proxy);
-  app.on(["GET", "POST"], "/api/v1/resume", proxy);
-  app.post("/api/v1/resume/parse", proxy);
-  app.post("/api/v1/resume/job-link", proxy);
-  app.on(["GET", "PUT", "DELETE"], "/api/v1/resume/:id", proxy);
-  app.post("/api/v1/resume/:id/restore", proxy);
-  app.get("/api/v1/resume/:id/pdf", proxy);
-  app.get("/api/v1/resume/:id/docx", proxy);
-  app.on(["GET", "POST"], "/api/v1/resume/:id/readability", proxy);
-  app.on(["GET", "POST"], "/api/v1/resume/:id/readiness", proxy);
-  app.put("/api/v1/resume/:id/readiness/preferences", proxy);
-  app.on(["GET", "POST"], "/api/v1/resume/:id/jd-match", proxy);
-  app.on(["GET", "POST"], "/api/v1/resume/:id/ats-assessment", proxy);
-  app.put("/api/v1/resume/:id/jd-match/preferences", proxy);
-  app.post("/api/v1/resume/:id/ai-rewrite", proxy);
-  app.post("/api/v1/resume/:id/ai-rewrite/apply", proxy);
-  app.on(["GET", "POST"], "/api/v1/resume/:id/tailoring", proxy);
-  app.post("/api/v1/resume/:id/tailoring/cancel", proxy);
-  app.post("/api/v1/resume/:id/tailoring/apply", proxy);
-  async function proxy(c: Context) {
+  for (const route of API_ROUTES)
+    app.on([...route.methods], route.path, (c) => proxy(c, route));
+  async function proxy(c: Context, route: ApiRoute) {
     const origin = c.req.header("Origin");
     if (origin && origin !== appOrigin)
       return c.json(
@@ -80,7 +62,7 @@ export function createGatewayApp(
     try {
       // Stream the bounded service input; do not buffer or log private bodies.
       const upstream = await request(
-        `http://127.0.0.1:${c.req.path.startsWith("/api/v1/resume") ? "4003" : "4002"}${c.req.path}${new URL(c.req.url).search}`,
+        `http://127.0.0.1:${route.service === "resume" ? "4003" : "4002"}${c.req.path}${new URL(c.req.url).search}`,
         {
           method: c.req.method,
           headers,
@@ -88,7 +70,7 @@ export function createGatewayApp(
             ? {}
             : { body: c.req.raw.body, duplex: "half" }),
           redirect: "manual",
-          signal: AbortSignal.timeout(apiTimeoutMs(c.req.path, c.req.method)),
+          signal: AbortSignal.timeout(route.timeoutMs),
         },
       );
       const responseHeaders = new Headers({
@@ -120,9 +102,7 @@ export function createGatewayApp(
       return c.json(
         {
           error: {
-            code: c.req.path.startsWith("/api/v1/resume")
-              ? "resume_unavailable"
-              : "profile_unavailable",
+            code: `${route.service}_unavailable`,
             message: "Service is temporarily unavailable.",
           },
         },
