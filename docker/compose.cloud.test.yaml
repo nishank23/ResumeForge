@@ -11,7 +11,8 @@ services:
     ports: !reset []
     restart: "no"
   test:
-    image: forge-studio:cloud
+    # The slim app image has no test sources or dev dependencies; the checks image has both.
+    image: forge-studio:checks
     platform: linux/amd64
     pull_policy: never
     user: "0:0"
