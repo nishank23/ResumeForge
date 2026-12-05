@@ -68,3 +68,18 @@ test("DOCX archive expansion limit rejects before decompression", async () => {
     (e) => e.code === "invalid_input",
   );
 });
+test("a read that outlasts the limit asks for a retry instead of calling the file unreadable", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = parseUploadedResume({
+    fileName: "resume.txt",
+    mimeType: "text/plain",
+    rawText: "Synthetic Person",
+  });
+  t.mock.timers.tick(8000);
+  await assert.rejects(
+    pending,
+    (e) =>
+      e.code === "resume_unavailable" &&
+      e.message === "Reading the file took too long. Retry.",
+  );
+});
