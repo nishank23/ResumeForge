@@ -1,5 +1,22 @@
 # Current progress
 
+## Smaller production app image — 2026-12-05
+
+On `codex/slim-image`. The `cloud-runtime` stage was the whole build stage: every dev dependency, the pnpm store, Prisma's download cache and all sources. A new `prod-deps` stage reinstalls the six services' production dependencies offline from the build stage's store. The runtime stage starts from the same pinned Node base and copies only `dist`, `docker/`, `scripts/`, package manifests, the Prisma schema and migrations, pnpm and those dependencies.
+- `prisma` moved from dev to runtime dependencies of prisma-client, because bootstrap runs `prisma migrate deploy` from this image. The lockfile changed only by that move.
+- The integration `test` service now uses the `checks` image, which still has test sources and dev dependencies.
+- The VM was not touched.
+
+Measured locally on arm64; CI builds amd64:
+- Unpacked image: 1657 MiB before, 1055 MiB after.
+- `docker save | gzip -1`, the size that travels to the VM: 380 MiB before, 241 MiB after.
+
+Kept:
+- The deploy schema fingerprint (Prisma files, `runtime-roles.mjs`, `bootstrap.mjs`, `credentials.mjs`) is identical, so deploy does not stop for a migration review.
+- The app container still runs as user `node`, read-only, with all capabilities dropped, no `.env`, `.local`, `.git` or `check_resumes`, and the same healthcheck.
+
+Verified: a ci-cloud.sh-style compose run (the same compose files plus a local arm64 platform override) brought the stack up healthy. Bootstrap applied migrations and verified all five roles, and the integration suite passed 10/10. Deploy tests passed 22/22.
+
 ## DOCX downloads and slow AI checks — 2026-12-05
 
 From the repository audit. On `codex/client-path-timeouts`:

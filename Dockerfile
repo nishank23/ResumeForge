@@ -32,8 +32,33 @@ RUN test ! -e .env && test ! -e .local && test ! -e .git && test ! -e check_resu
     && pnpm check --concurrency=2 && pnpm test --concurrency=2 \
     && node --test scripts/test/development-task.test.mjs scripts/test/local-vector-config.test.mjs docker/test/*.test.mjs
 
-FROM build AS cloud-runtime
-RUN chmod -R a+rX /app
+# Server production dependencies only, reinstalled offline from the build stage's store.
+# Prisma's install step reuses the engines the build stage already cached.
+FROM build AS prod-deps
+RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules services/*/node_modules \
+    && pnpm install --prod --frozen-lockfile --offline \
+      --filter "@resume-forge/gateway..." --filter "@resume-forge/auth-service..." \
+      --filter "@resume-forge/profile-service..." --filter "@resume-forge/resume-service..." \
+      --filter "@resume-forge/ats-service..." --filter "@resume-forge/workspace-service..." \
+    && mkdir /out \
+    && cp -a package.json pnpm-workspace.yaml pnpm-lock.yaml node_modules docker scripts /out/ \
+    && for dir in apps/* packages/* services/*; do \
+      mkdir -p "/out/$dir" && cp -a "$dir/package.json" "/out/$dir/" \
+      && case "$dir" in apps/*) ;; *) cp -a "$dir/dist" "/out/$dir/" ;; esac \
+      && if [ -e "$dir/node_modules" ]; then cp -a "$dir/node_modules" "/out/$dir/"; fi; \
+    done \
+    && cp -a packages/prisma-client/prisma packages/prisma-client/prisma.config.ts /out/packages/prisma-client/ \
+    && chmod -R a+rX /out
+
+# Built server outputs, launch scripts, migrations and production dependencies only.
+# pnpm stays because bootstrap runs `pnpm --filter @resume-forge/prisma-client migrate`.
+FROM node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS cloud-runtime
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
+RUN ln -s ../lib/node_modules/pnpm/pnpm /usr/local/bin/pnpm && pnpm --version
+WORKDIR /app
+COPY --from=prod-deps /out /app
 ENV NODE_ENV=production RESUME_FORGE_RUNTIME=cloud RESUME_FORGE_LOCAL_ROOT=/app
 USER node
 CMD ["node", "docker/start-app.mjs"]
