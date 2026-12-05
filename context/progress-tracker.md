@@ -2,7 +2,7 @@
 
 ## Optional tailoring questions follow the JD again — 2026-12-05
 
-On `codex/experience-jd-ranking`, based on `codex/audit-fixes` (#29).
+On `codex/experience-jd-ranking`, after #29.
 - **Why.** #29 removed the `/jd-match` preflight, which had supplied the JD terms, so the optional "Add experience I left out" questions fell back to resume order.
 - **Shared JD reading.** Sanitizing, section splitting and the keyword catalog moved unchanged from `services/resume-service/src/jd-parser.ts` to `packages/resume-core/src/jd-terms.ts`. `parseJdText` now builds on `readJdText`, so the server and the browser share one implementation.
 - **Ranking.** `jdTerms(text)` returns the keyword set the retired local match scored: the required terms when the JD labels any, otherwise every catalog term it names. `TailoringDialog` memoizes it on the pasted text and passes it to `experiencePrompts`. Entries that mention a term get questions first. Entries with no match are skipped while any entry matches. With no match, resume order remains. The cap stays at three questions.
