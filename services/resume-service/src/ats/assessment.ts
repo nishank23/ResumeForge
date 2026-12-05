@@ -21,6 +21,7 @@ import type { AuditEventIntent } from "@resume-forge/audit-contracts";
 import type { ResumeServiceContext } from "../resume.js";
 import { ResumeError } from "../contracts.js";
 import { AiUnavailable, GEMINI_MODEL } from "./ai.js";
+import { markPaidCall } from "../ai-usage.js";
 import { assertContactFree } from "./rewrite.js";
 
 type Database = ReturnType<typeof createDatabaseClient>;
@@ -83,6 +84,8 @@ export function createAtsClient(
     model: GEMINI_MODEL,
     async assess(input) {
       try {
+        const body = JSON.stringify(atsAssessmentInputSchema.parse(input));
+        markPaidCall();
         const response = await transport(
           `http://127.0.0.1:${String(port)}/internal/ats/assess`,
           {
@@ -91,7 +94,7 @@ export function createAtsClient(
               "Content-Type": "application/json",
               Authorization: `Bearer ${key}`,
             },
-            body: JSON.stringify(atsAssessmentInputSchema.parse(input)),
+            body,
             redirect: "error",
             signal: AbortSignal.timeout(60_000),
           },
@@ -401,16 +404,15 @@ export function createAssessmentUseCases(options: {
           );
         if (replay)
           return { currentVersion: current.currentVersion, evaluation: replay };
-        if (rows.length >= 100)
-          throw new ResumeError(
-            "invalid_input",
-            "Retained assessment limit reached.",
-          );
-        const meta = {
-          ...root(current.atsBreakdown),
-          atsAssessments: [...rows, evaluation],
-        };
-        const serialized = JSON.stringify(meta);
+        // Keep the newest results that fit; only the newest per version is shown.
+        // A full history must never block saving a result that was already paid for.
+        const rest = root(current.atsBreakdown);
+        let kept = [...rows, evaluation].slice(-100);
+        let serialized = JSON.stringify({ ...rest, atsAssessments: kept });
+        while (Buffer.byteLength(serialized) > 2_000_000 && kept.length > 1) {
+          kept = kept.slice(1);
+          serialized = JSON.stringify({ ...rest, atsAssessments: kept });
+        }
         if (Buffer.byteLength(serialized) > 2_000_000)
           throw new ResumeError(
             "invalid_input",

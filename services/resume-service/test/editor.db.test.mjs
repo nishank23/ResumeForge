@@ -630,6 +630,11 @@ test("owned editor persistence through client, gateway, service and restricted P
       const target={type:"entry",sectionId:d.sections[1].id,itemId:"first"};
       const count=rewriteCalls;await assert.rejects(a.requestRewrite(record.id,1,target,false));await assert.rejects(b.requestRewrite(record.id,1,target,true));assert.equal(rewriteCalls,count);
       const proposal=await a.requestRewrite(record.id,1,target);assert.equal(proposal.changes.length,1);assert.equal(proposal.model,"gemini-3.5-flash-lite");
+      // A full suggestion history keeps the newest 100 instead of refusing a paid suggestion.
+      const full=(await owner.resume.findUnique({where:{id:record.id}})).atsBreakdown;
+      await owner.resume.update({where:{id:record.id},data:{atsBreakdown:{...full,rewrites:[...Array.from({length:99},()=>({...proposal,id:randomUUID()})),proposal]}}});
+      const newest=await a.requestRewrite(record.id,1,target),kept=(await owner.resume.findUnique({where:{id:record.id}})).atsBreakdown.rewrites;
+      assert.equal(kept.length,100);assert.equal(kept.at(-1).id,newest.id);assert.ok(kept.some(v=>v.id===proposal.id));
       assert.equal((await a.load(record.id)).currentVersion,1);
       await assert.rejects(b.applyRewrite(record.id,1,proposal.id));
       const applied=await a.applyRewrite(record.id,1,proposal.id);assert.equal(applied.currentVersion,2);assert.deepEqual(applied.draft.header,d.header);assert.deepEqual(applied.draft.sections[1].entries[1],d.sections[1].entries[1]);

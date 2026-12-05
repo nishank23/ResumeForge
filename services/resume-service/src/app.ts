@@ -18,6 +18,7 @@ import {
 } from "./job-link.js";
 import {
   createAiUsageLimiter,
+  paidCallTracker,
   type AiAction,
   type AiUsageLimiter,
 } from "./ai-usage.js";
@@ -532,19 +533,24 @@ export function createResumeApp(config: {
       c.header("Retry-After", String(usage.retryAfterSeconds));
       return fail(c, "rate_limited", usage.message, 429, requestId);
     }
+    const paid = { started: false };
     try {
       return c.json({
-        data: await operation(
-          auth.context,
-          c.req.param("id") ?? "",
-          c.req.method === "GET" ? undefined : await c.req.json(),
+        data: await paidCallTracker.run(paid, async () =>
+          operation(
+            auth.context,
+            c.req.param("id") ?? "",
+            c.req.method === "GET" ? undefined : await c.req.json(),
+          ),
         ),
         requestId,
       });
     } catch (error) {
-      // Client errors and a full local AI gate stop before any provider call, so they do not use quota.
+      // Refund only failures before any paid provider call: client errors and a
+      // full local AI gate. After a paid call the slot stays used.
       if (
         usage?.allowed &&
+        !paid.started &&
         (error instanceof SyntaxError ||
           error instanceof z.ZodError ||
           error instanceof ResumeError ||

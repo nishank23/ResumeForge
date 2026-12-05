@@ -1177,13 +1177,14 @@ try {
     await page.close();
   }
   page = await openWriting("?view=tailoring");
-  await page.eval("window.__resumeUx.preflightStale=true");
+  await page.eval("window.__resumeUx.staleSource=true");
   await click(page, "Tailor my resume");
-  await wait(page, 'document.body.innerText.includes("saved version changed")');
+  await wait(page, 'document.body.innerText.includes("Resume changed")');
   await check(
     page,
-    "stale preflight stops provider submission",
-    events("start") + ".length===0",
+    "a stale saved version is rejected and nothing is queued",
+    events("start") +
+      ".length===1 && !document.querySelector('.rf-tailoring-review')",
   );
   await page.close();
   page = await openWriting("?view=tailoring");

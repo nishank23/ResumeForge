@@ -223,6 +223,30 @@ test("assessment persists version identity and audit atomically; repeats reuse e
     result.evaluation.id,
   );
 });
+test("a full assessment history keeps the newest results instead of refusing a paid result", async () => {
+  const s = setup();
+  const first = (await run(s)).evaluation;
+  const old = Array.from({ length: 100 }, () => ({
+    ...first,
+    id: randomUUID(),
+  }));
+  s.row.atsBreakdown.atsAssessments = old;
+  const next = (await run(s, { jdText: `${jdText} Remote role.` })).evaluation;
+  let saved = s.row.atsBreakdown.atsAssessments;
+  assert.equal(saved.length, 100);
+  assert.equal(saved.at(-1).id, next.id);
+  assert.equal(saved[0].id, old[1].id);
+  assert.ok(s.row.atsBreakdown.readiness, "other metadata is kept");
+  // At the 2 MB bound, old rows are dropped to fit instead of refusing.
+  const size = Buffer.byteLength(JSON.stringify(s.row.atsBreakdown));
+  s.row.atsBreakdown.padding = "x".repeat(2_000_000 - size);
+  const last = (await run(s, { jdText: `${jdText} Hybrid role.` })).evaluation;
+  saved = s.row.atsBreakdown.atsAssessments;
+  assert.ok(saved.length < 100);
+  assert.equal(saved.at(-1).id, last.id);
+  assert.ok(Buffer.byteLength(JSON.stringify(s.row.atsBreakdown)) <= 2_000_000);
+  assert.equal(s.counts().calls, 3);
+});
 test("legacy assessments without retained JD stay readable; mismatched saved JD fails closed", async () => {
   const s = setup();
   await run(s);

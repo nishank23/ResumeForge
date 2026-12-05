@@ -13,7 +13,6 @@ import {
   applyTailoringPreview,
   type TailoringState,
   type TailoringFact,
-  type JdState,
 } from "@resume-forge/shared-types";
 import type { JobLinkResult, SavedResume } from "./resume-api";
 import { JobLinkImport } from "./JobLinkImport";
@@ -34,7 +33,6 @@ import "./tailoring.css";
 
 export interface TailoringServices {
   load: (signal?: AbortSignal) => Promise<TailoringState>;
-  analyze: (text: string) => Promise<JdState>;
   start: (
     id: string,
     text: string,
@@ -74,10 +72,6 @@ export function TailoringDialog({
   const [title, setTitle] = useState(`${base.title} · tailored`.slice(0, 200));
   const [step, setStep] = useState<"job" | "review" | "ready">("job");
   const [answers, setAnswers] = useState<ExperienceAnswer[]>([]);
-  const [preparation, setPreparation] = useState<{
-    text: string;
-    state: JdState;
-  } | null>(null);
   const [factsConfirmed, setFactsConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -101,14 +95,12 @@ export function TailoringDialog({
     initializedChoices = useRef(""),
     initializedSaved = useRef("");
   const requestId = useRef<string | null>(null);
-  // A changed job description invalidates confirmed facts and the prepared questions.
+  // A changed job description invalidates confirmed facts.
   const changeText = (value: string) => {
     setText(value);
     setFactsConfirmed(false);
-    setPreparation(null);
     requestId.current = null;
   };
-  const isLive = () => live.current;
   const run = state?.run;
   const running = run?.status === "queued" || run?.status === "drafting";
   const stale =
@@ -259,32 +251,14 @@ export function TailoringDialog({
       if (live.current) setBusy(false);
     }
   };
-  const prepare = async () => {
-    if (
-      preparation?.text === text &&
-      preparation.state.currentVersion === savedVersion
-    )
-      return preparation.state;
-    const prepared = await services.analyze(text);
-    if (
-      prepared.currentVersion !== savedVersion ||
-      prepared.evaluation?.resumeVersion !== savedVersion
-    )
-      throw new Error(
-        "Your saved version changed. Reopen the resume before tailoring.",
-      );
-    if (live.current) setPreparation({ text, state: prepared });
-    return prepared;
-  };
   const start = () => {
     if (!canStart) return;
     const id = requestId.current ?? crypto.randomUUID();
     requestId.current = id;
-    // Preflight remains local; only the clearly labeled primary action submits confirmed professional facts.
+    // Only the clearly labeled primary action submits confirmed professional facts.
+    // The server rejects a stale saved version, so no separate preflight is needed.
     void mutate(async () => {
       const facts = confirmExperience(base, answers);
-      await prepare();
-      if (!isLive()) return null;
       const next = await services.start(id, text, facts);
       requestId.current = null;
       if (live.current) {
@@ -350,7 +324,6 @@ export function TailoringDialog({
     setActiveChange(0);
     setAnswers([]);
     setFactsConfirmed(false);
-    setPreparation(null);
     setError("");
     setCopy(null);
     setPdfError("");
@@ -543,32 +516,11 @@ export function TailoringDialog({
               {text.trim().length >= 50 ? (
                 <details
                   className="rf-tailoring-optional"
-                  onToggle={(event) => {
-                    if (
-                      event.currentTarget.open &&
-                      text.trim().length >= 50 &&
-                      text.length <= 12000 &&
-                      !busy &&
-                      !disabledReason &&
-                      state?.available
-                    )
-                      void mutate(async () => {
-                        await prepare();
-                        return null;
-                      });
-                  }}
                 >
                   <summary>Add experience I left out (optional)</summary>
                   <TailoringExperience
                     doc={base}
                     answers={answers}
-                    terms={
-                      preparation?.text === text
-                        ? (preparation.state.evaluation?.keywords.map(
-                            (keyword) => keyword.term,
-                          ) ?? [])
-                        : []
-                    }
                     disabled={busy || !!disabledReason}
                     onChange={(next) => {
                       setAnswers(next);

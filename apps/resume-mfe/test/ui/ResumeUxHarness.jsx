@@ -89,7 +89,7 @@ const qa = {
   events: [],
   saveFails: false,
   pdfFails: false,
-  preflightStale: false,
+  staleSource: false,
   providerFails: false,
   atsPreferredOnly: false,
   atsFails: false,
@@ -511,21 +511,11 @@ function Harness() {
           run: storedRun.current,
         };
       },
-      analyze: async (text) => {
-        event("analyze", { version, text });
-        return {
-          currentVersion: qa.preflightStale ? version + 1 : version,
-          evaluation: {
-            resumeVersion: version,
-            keywords: [
-              { term: "Python", matched: true },
-              { term: "pytest", matched: true },
-            ],
-          },
-        };
-      },
       start: async (_id, text, facts) => {
         event("start", { id: _id, version, text, facts });
+        // The server rejects a start whose saved version is no longer current.
+        if (qa.staleSource)
+          throw new Error("Resume changed. Save or reopen it before tailoring.");
         if (qa.providerFails)
           throw new Error("Provider unavailable. Retry later.");
         storedRun.current = { ...makeRun(), additionalFacts: facts };

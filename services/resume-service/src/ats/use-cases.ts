@@ -495,21 +495,18 @@ export function createAtsUseCases(options: {
             "revision_conflict",
             "Resume changed during the rewrite. Reopen and retry.",
           );
-        const saved = proposals(current.atsBreakdown);
-        if (saved.length >= 100)
-          throw new ResumeError(
-            "invalid_input",
-            "Retained suggestion limit reached.",
-          );
-        saved.push(proposal);
+        // Keep the newest proposals that fit: a full history must never block
+        // saving a suggestion that was already paid for.
+        const rest = root(current.atsBreakdown);
+        let kept = [...proposals(current.atsBreakdown), proposal].slice(-100);
+        while (
+          JSON.stringify({ ...rest, rewrites: kept }).length > 2_000_000 &&
+          kept.length > 1
+        )
+          kept = kept.slice(1);
         await tx.resume.update({
           where: { id },
-          data: {
-            atsBreakdown: metadata({
-              ...root(current.atsBreakdown),
-              rewrites: saved,
-            }),
-          },
+          data: { atsBreakdown: metadata({ ...rest, rewrites: kept }) },
         });
         return proposal;
       },

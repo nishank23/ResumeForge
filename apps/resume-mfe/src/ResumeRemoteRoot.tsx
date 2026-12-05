@@ -79,14 +79,6 @@ export function ResumeRemoteRoot({
             tailoring: {
               load: (signal?: AbortSignal) =>
                 api.tailoring(readinessId, signal),
-              analyze: (text: string) =>
-                api.runJdMatch(
-                  readinessId,
-                  readinessVersion,
-                  text,
-                  false,
-                  false,
-                ),
               start: (id: string, text: string, facts: TailoringFact[]) =>
                 api.startTailoring(
                   readinessId,

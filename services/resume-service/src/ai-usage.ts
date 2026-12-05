@@ -4,7 +4,16 @@
  * In-memory by design: the personal release runs one resume-service process,
  * so counts are exact between restarts and reset when the app restarts.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
+
 export type AiAction = "tailoring" | "assessment" | "rewrite";
+
+/** Set per request; a paid provider call marks it so a later failure keeps its quota slot. */
+export const paidCallTracker = new AsyncLocalStorage<{ started: boolean }>();
+export function markPaidCall() {
+  const call = paidCallTracker.getStore();
+  if (call) call.started = true;
+}
 
 export type AiUsageLimits = {
   perDay: Record<AiAction, number>;
@@ -125,7 +134,7 @@ export function createAiUsageLimiter(
       let released = false;
       return {
         allowed: true,
-        // Refund a request rejected before any provider call (invalid input, conflict, not found).
+        // Callers refund only requests that failed before any paid provider call.
         release: () => {
           if (released || Math.floor(now() / DAY) !== today) return;
           released = true;

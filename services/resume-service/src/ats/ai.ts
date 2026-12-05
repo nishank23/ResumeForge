@@ -10,6 +10,7 @@ import {
   type FullTailoringOutput,
   type TailoringVerification,
 } from "../tailoring/writer.js";
+import { markPaidCall } from "../ai-usage.js";
 import {
   REWRITE_GRAMMAR,
   REWRITE_ALIASES,
@@ -67,6 +68,7 @@ async function request(
     abort.abort();
   }, timeoutMs);
   try {
+    markPaidCall();
     const response = await transport(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
