@@ -4,7 +4,7 @@
 
 On `codex/housekeeping`.
 - **Session cleanup.** Refresh-session rows were never deleted. Auth-service now runs `deleteExpiredSessionFamilies` a minute after start and then daily. One statement deletes up to 1,000 whole families whose newest `expiresAt` is more than 30 days old, oldest first. Whole families go together, so no remaining row points at a deleted one through the Restrict `replacedById` link. A larger backlog drains over the following days.
-- **New grant.** The auth runtime role gains `DELETE` on `Session`, in `RUNTIME_GRANTS`. Bootstrap applies it on deploy. The deploy schema fingerprint does not cover this file, so no migration review is triggered.
+- **New grant.** The auth runtime role gains `DELETE` on `Session`, in `RUNTIME_GRANTS`. `deploy-cloud.sh` never runs bootstrap, so the grant must be provisioned in a reviewed migration release before this code ships. Without it, auth-service's exact-grant check fails at startup and the release rolls back. The deploy fingerprint does not yet cover `runtime-access.ts`, so it would not stop this early.
 - **Tailoring poll.** The worker now checks for queued tailoring every 5 s instead of every 1 s. Each check scans resumes for an active run, so idle database work drops five-fold. The cost: each batch of a run can start up to 5 s later, and a run has about three batches.
 
 Verified, through the restricted auth role:
