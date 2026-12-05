@@ -5,10 +5,13 @@ import {
   DEFAULT_AI_USAGE_LIMITS,
   aiUsageLimitsFromEnv,
   createAiUsageLimiter,
+  markPaidCall,
+  paidCallTracker,
 } from "../dist/ai-usage.js";
 import { createResumeApp } from "../dist/app.js";
 import { ResumeError } from "../dist/contracts.js";
-import { AiBusy } from "../dist/ats/ai.js";
+import { AiBusy, createAiProviders } from "../dist/ats/ai.js";
+import { createAtsClient } from "../dist/ats/assessment.js";
 
 const DAY = 86_400_000;
 const limits = {
@@ -202,4 +205,65 @@ test("a busy AI gate refunds the reserved rewrite quota", async () => {
   assert.equal((await rewrite()).status, 200);
   assert.equal((await rewrite()).status, 429);
   assert.equal(calls, 2);
+});
+
+test("a failure after a paid provider call keeps its quota slot", async () => {
+  const actor = { userId: randomUUID(), personalWorkspaceId: randomUUID() };
+  let paid = false;
+  const app = createResumeApp({
+    personalEditorOnly: true,
+    appOrigin: "http://localhost:3000",
+    aiUsage: createAiUsageLimiter({
+      perDay: { tailoring: 1, assessment: 1, rewrite: 1 },
+      perMinute: 10,
+      siteDaily: 100,
+    }),
+    resolveActor: async () => ({ status: "authenticated", actor }),
+    resumes: {
+      requestRewrite: async () => {
+        if (paid) markPaidCall();
+        throw new ResumeError("revision_conflict", "Resume changed.");
+      },
+    },
+  });
+  const rewrite = () =>
+    app.request(`http://localhost/api/v1/resume/${randomUUID()}/ai-rewrite`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+  // Before any paid call the conflict is refunded.
+  assert.equal((await rewrite()).status, 409);
+  paid = true;
+  // After a paid call the same conflict keeps the only slot.
+  assert.equal((await rewrite()).status, 409);
+  assert.equal((await rewrite()).status, 429);
+});
+
+test("Gemini and ATS clients mark a paid call only when they send", async () => {
+  const failing = async () => {
+    throw new Error("network down");
+  };
+  const marked = async (call) => {
+    const state = { started: false };
+    await assert.rejects(paidCallTracker.run(state, call));
+    return state.started;
+  };
+  const gemini = createAiProviders(
+    { geminiKey: "TEST", paidGemini: true },
+    failing,
+  );
+  const fields = [{ field: "f1", original: "Built Python APIs." }];
+  assert.equal(await marked(() => gemini.rewrite(fields)), true);
+  assert.equal(await marked(() => gemini.rewrite([])), false);
+  const ats = createAtsClient("a".repeat(64), failing);
+  const jdText =
+    "Backend engineer. Required: Python API experience in production.";
+  assert.equal(await marked(() => ats.assess({ jdText, sources: [] })), true);
+  assert.equal(
+    await marked(() => ats.assess({ jdText: "short", sources: [] })),
+    false,
+  );
+  // Outside a request (the tailoring worker) marking is a no-op.
+  markPaidCall();
 });
