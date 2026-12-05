@@ -8,6 +8,16 @@ Now the gate throws `AiBusy`, a subclass of `AiUnavailable`, so the 503 response
 
 Verified: new route test (a busy rewrite with a 1/day cap is followed by a successful one, then 429) and new editor DB test (the busy batch stays queued with the same attempts and no lease, then reaches `ready`). Both fail against the old code. Resume-service unit tests 169/169, `test:db` 35/35, typecheck and lint pass. Editor DB suite 16/25: the 9 failures are the same ones that fail on `main` (retired `/jd-match` and the default tailoring limit) and are fixed separately on `codex/db-tests-ci`.
 
+## Sign-in starts no longer fill server memory — 2026-12-05
+
+On `codex/oauth-stateless`. Auth-service kept every started Google sign-in in an in-memory map capped at 1,000 for 10 minutes. Anyone could call `GET /api/v1/auth/google/url` 1,000 times and block every sign-in with 429 "Sign-in is busy" for 10 minutes.
+
+The map is gone. The OAuth state, PKCE verifier and expiry now live in the existing httpOnly `oauth_binding` cookie (path `/api/v1/auth`, SameSite=Lax, Secure on https, 10 minutes). The callback requires the query `state` to equal the cookie's state and the expiry to be in the future before exchanging the code, then deletes the cookie. A forged or mismatched callback leaves the cookie, so it cannot cancel a real sign-in.
+
+Trade-off: the server no longer remembers used states. A callback replayed with a captured copy of the cookie now reaches Google, which rejects reused authorization codes. A normal browser has already dropped the cookie and gets `invalid_callback`.
+
+Verified: auth DB suite 13/13, with a new check that 2,000 URL requests all return 200 and a later sign-in still succeeds, and that missing, empty, mismatched and malformed state are rejected without a code exchange. With the old map restored, that check fails and later sign-ins are blocked. Actor tests 5/5, cloud cookie test 1/1, typecheck and lint pass.
+
 ## DOCX downloads and slow AI checks — 2026-12-05
 
 From the repository audit. On `codex/client-path-timeouts`:
