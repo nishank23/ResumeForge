@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { apiTimeoutMs } from "@resume-forge/shared-types";
 import { createSessionController } from "../src/auth/session.ts";
 
 const identity = {
@@ -263,7 +264,7 @@ test("resume pagination allows only a UUID cursor on the fixed owned-list route"
     await assert.rejects(client.requestApi(path), /Invalid API path/);
 });
 
-test("PDF requests keep the bearer private and accept only one bounded version on the owned endpoint", async () => {
+test("PDF and DOCX requests keep the bearer private and accept only one bounded version on the owned endpoint", async () => {
   const calls = [];
   const client = make(async (url, options) => {
     calls.push({ url, options });
@@ -275,24 +276,46 @@ test("PDF requests keep the bearer private and accept only one bounded version o
   });
   await client.restore();
   const id = identity.id;
-  await client.requestApi(`/api/v1/resume/${id}/pdf?version=4`);
-  assert.equal(
-    calls.at(-1).url,
-    `http://localhost:4000/api/v1/resume/${id}/pdf?version=4`,
-  );
-  assert.equal(calls.at(-1).options.credentials, "omit");
-  for (const query of [
-    "version=0",
-    "version=-1",
-    "version=1&version=2",
-    "version=1&token=private",
-    "version=1000000000",
-    "version=1#fragment",
-  ])
-    await assert.rejects(
-      client.requestApi(`/api/v1/resume/${id}/pdf?${query}`),
-      /Invalid API path/,
+  for (const format of ["pdf", "docx"]) {
+    await client.requestApi(`/api/v1/resume/${id}/${format}?version=4`);
+    assert.equal(
+      calls.at(-1).url,
+      `http://localhost:4000/api/v1/resume/${id}/${format}?version=4`,
     );
+    assert.equal(calls.at(-1).options.credentials, "omit");
+    for (const query of [
+      "version=0",
+      "version=-1",
+      "version=1&version=2",
+      "version=1&token=private",
+      "version=1000000000",
+      "version=1#fragment",
+    ])
+      await assert.rejects(
+        client.requestApi(`/api/v1/resume/${id}/${format}?${query}`),
+        /Invalid API path/,
+      );
+  }
+  await assert.rejects(
+    client.requestApi(`/api/v1/resume/${id}/zip?version=4`),
+    /Invalid API path/,
+  );
+});
+test("gateway and browser share one route time-limit table", () => {
+  const id = identity.id;
+  for (const [path, method, ms] of [
+    [`/api/v1/resume/${id}/docx`, "GET", 30_000],
+    [`/api/v1/resume/${id}/pdf`, "GET", 30_000],
+    ["/api/v1/resume/job-link", "POST", 20_000],
+    [`/api/v1/resume/${id}/readability`, "POST", 45_000],
+    [`/api/v1/resume/${id}/readability`, "GET", 10_000],
+    [`/api/v1/resume/${id}/ats-assessment`, "POST", 60_000],
+    [`/api/v1/resume/${id}/jd-match`, "POST", 60_000],
+    [`/api/v1/resume/${id}/ai-rewrite`, "POST", 60_000],
+    [`/api/v1/resume/${id}/ai-rewrite/apply`, "POST", 10_000],
+    ["/api/v1/profile", "GET", 10_000],
+  ])
+    assert.equal(apiTimeoutMs(path, method), ms, `${method} ${path}`);
 });
 
 test("queued tailoring rotates a still-valid token before starting without exposing it", async () => {

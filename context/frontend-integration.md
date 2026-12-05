@@ -13,3 +13,5 @@ Performative UI remains behind shared adapters. Prompt submission uses authentic
 Follow the [editing contract](resume-editing-contract.md), [API readiness](../docs/frontend-api-readiness.md), [tailoring contract](../docs/full-resume-tailoring.md) and [current audit](../docs/implementation-audit.md). Later expansion is in [PLAN.md](../PLAN.md); do not expose gated legacy generation/clone/Apply routes wholesale.
 
 New queued tailoring requests refresh the existing session grant first. Failed refresh, logout and identity changes prevent submission; worker expiry checks remain unchanged. Progress remounts its decorative spinner when stages change so visible and accessible labels agree.
+
+The session's `requestApi` accepts a fixed set of path shapes, including the PDF and DOCX export routes with one `?version=N`. Its time limits come from `apiTimeoutMs` in shared-types, the same table the gateway uses, plus 5 seconds so the gateway's error reaches the user instead of a browser abort.

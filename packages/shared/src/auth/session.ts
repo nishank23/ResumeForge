@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { apiTimeoutMs } from "@resume-forge/shared-types";
 // Replaced by Vite; native tests and local builds retain the established URLs.
 declare const __FORGE_CLOUD__: boolean;
 const cloud = typeof __FORGE_CLOUD__ !== "undefined" && __FORGE_CLOUD__;
@@ -149,7 +150,7 @@ export function createSessionController(transport: SessionTransport) {
   ): Promise<Response> {
     if (
       !/^\/api\/v1\/[a-z][a-z0-9/-]*$/.test(path) &&
-      !/^\/api\/v1\/resume\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/pdf\?version=[1-9][0-9]{0,8}$/i.test(
+      !/^\/api\/v1\/resume\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/(pdf|docx)\?version=[1-9][0-9]{0,8}$/i.test(
         path,
       ) &&
       !/^\/api\/v1\/resume\?cursor=[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
@@ -177,12 +178,9 @@ export function createSessionController(transport: SessionTransport) {
       await restore(true);
       if (!active()) throw new Error("Session unavailable");
     }
-    const timeout = path.includes("/pdf?version=")
-      ? 30_000
-      : path.endsWith("/readability") &&
-          options.method?.toUpperCase() === "POST"
-        ? 45_000
-        : 10_000;
+    // Outlast the gateway's limit so its error, not a browser abort, reaches the user.
+    const timeout =
+      apiTimeoutMs(path.split("?")[0] ?? path, options.method ?? "GET") + 5_000;
     const send = () => {
       const headers = new Headers(options.headers);
       headers.set("Authorization", `Bearer ${token ?? ""}`);

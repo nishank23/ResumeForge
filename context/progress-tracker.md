@@ -1,5 +1,14 @@
 # Current progress
 
+## DOCX downloads and slow AI checks — 2026-12-05
+
+From the repository audit. On `codex/client-path-timeouts`:
+- DOCX downloads were blocked in the browser. The session's path allowlist only accepted `/pdf?version=N`, so every "Download DOCX" failed before any request was sent. It now accepts `/(pdf|docx)?version=N`.
+- The browser stopped waiting after 10 seconds for Job fit, JD match and AI rewrite, while the gateway allows 60 seconds (job links: 20). A slow Gemini answer showed an error, and each retry used another AI quota slot. Gateway and browser now read one table, `apiTimeoutMs` in shared-types. The browser adds 5 seconds so the gateway's own error reaches the user.
+- A new resume client test sends PDF, DOCX and next-page requests through the real session gate. Earlier tests injected a fake request, which is how the DOCX bug passed CI.
+
+Verified: shared 19/19, resume client 75/75, gateway tests, typecheck and lint pass. With the old DOCX pattern restored, the new shared and resume client tests both fail.
+
 ## Audit worker no longer stops the app at startup — 2026-12-05
 
 The deploy of `42cabc6` (job posting links, PR #14) was rolled back. Production stayed on `768b806` and is healthy. The new app started every service, then about 30 seconds later the audit worker logged "failed to start/run" and exited. The launcher stops the whole app when any child exits, so the container restarted until Compose marked it unhealthy. The restored previous image hit the same failure first, so the rollback reported "operator attention", but it recovered on a later restart.
