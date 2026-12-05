@@ -8,8 +8,10 @@ export PGDATA=/tmp/forge-ci-pg PGHOST=127.0.0.1 PGPORT=55432 PGUSER=resume_forge
 PGPASSWORD=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')
 export PGPASSWORD
 install -d -o postgres -g postgres -m 700 "$PGDATA"
-install -o postgres -m 600 /dev/null /tmp/forge-ci-pw
-printf '%s\n' "$PGPASSWORD" > /tmp/forge-ci-pw
+# Create as root, then hand over: with fs.protected_regular (GitHub runners), root
+# may not write to another user's file in sticky /tmp.
+(umask 077 && printf '%s\n' "$PGPASSWORD" > /tmp/forge-ci-pw)
+chown postgres /tmp/forge-ci-pw
 gosu postgres initdb --username=resume_forge --pwfile=/tmp/forge-ci-pw --auth=scram-sha-256 >/dev/null
 rm /tmp/forge-ci-pw
 gosu postgres pg_ctl --wait --log=/tmp/forge-ci-pg.log --options="-c listen_addresses=127.0.0.1 -p 55432" start >/dev/null
