@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiTimeoutMs } from "@resume-forge/shared-types";
+import { findApiRoute } from "@resume-forge/shared-types";
 // Replaced by Vite; native tests and local builds retain the established URLs.
 declare const __FORGE_CLOUD__: boolean;
 const cloud = typeof __FORGE_CLOUD__ !== "undefined" && __FORGE_CLOUD__;
@@ -148,14 +148,14 @@ export function createSessionController(transport: SessionTransport) {
     path: string,
     options: RequestInit = {},
   ): Promise<Response> {
+    const queryStart = path.indexOf("?");
+    const route = findApiRoute(
+      queryStart < 0 ? path : path.slice(0, queryStart),
+      options.method ?? "GET",
+    );
     if (
-      !/^\/api\/v1\/[a-z][a-z0-9/-]*$/.test(path) &&
-      !/^\/api\/v1\/resume\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/(pdf|docx)\?version=[1-9][0-9]{0,8}$/i.test(
-        path,
-      ) &&
-      !/^\/api\/v1\/resume\?cursor=[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
-        path,
-      )
+      !route ||
+      (queryStart >= 0 && !route.query?.test(path.slice(queryStart + 1)))
     )
       throw new Error("Invalid API path");
     const version = generation;
@@ -179,8 +179,7 @@ export function createSessionController(transport: SessionTransport) {
       if (!active()) throw new Error("Session unavailable");
     }
     // Outlast the gateway's limit so its error, not a browser abort, reaches the user.
-    const timeout =
-      apiTimeoutMs(path.split("?")[0] ?? path, options.method ?? "GET") + 5_000;
+    const timeout = route.timeoutMs + 5_000;
     const send = () => {
       const headers = new Headers(options.headers);
       headers.set("Authorization", `Bearer ${token ?? ""}`);

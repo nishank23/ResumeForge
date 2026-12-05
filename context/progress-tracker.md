@@ -1,5 +1,13 @@
 # Current progress
 
+## One route table for every gate — 2026-12-05
+
+On `codex/route-table`, after `codex/remove-legacy`. `API_ROUTES` in `packages/shared-types/src/api-routes.ts` has one row per route: path, methods, upstream service, time limit and allowed query. The gateway registers its proxies from it, the resume service's personal gate allows only its resume rows, and the session's `requestApi` checks path, method and query against it. `apiTimeoutMs` now reads the same rows. Routes, methods, upstreams and time limits are unchanged.
+
+One deliberate change: the browser gate used to accept any lowercase `/api/v1/...` path. It now refuses routes the gateway would 404, such as the removed legacy routes, before sending.
+
+`route-table.test.mjs` sends every row and method through all three gates and checks the upstream port and time limit. Unknown routes must be refused by all three. With the old session gate restored, the test fails. Verified: gateway 12/12, shared 19/19, resume-service 134/134, resume client 75/75, repo typecheck and lint 36/36.
+
 ## Legacy resume routes removed — 2026-12-05
 
 User-approved, on `codex/remove-legacy`. The personal allowlist and the gateway already blocked these, so no live screen used them:

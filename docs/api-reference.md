@@ -35,7 +35,7 @@ GET/POST `/api/v1/resume/:id/readability` is connected through the gateway and p
 
 Full saved-source tailoring adds GET/POST `/api/v1/resume/:id/tailoring`, POST `/tailoring/cancel` and POST `/tailoring/apply` beneath the same owned resume. Start queues bounded work; Apply creates an independent copy from stored selections. [Bodies, scope, limits and manual checks](full-resume-tailoring.md). These routes do not activate the legacy `/tailor`, `/clone`, `/generate` or client-authored Apply paths.
 
-All external paths below use the /api/v1 prefix. Current source: [gateway](../services/gateway/src/app.ts), [personal allowlist](../services/resume-service/src/app.ts), [auth](../services/auth-service/src/app.ts), [profile](../services/profile-service/src/app.ts). The resume entry point enables personalEditorOnly.
+All external paths below use the /api/v1 prefix. Current source: [route table](../packages/shared-types/src/api-routes.ts), read by the [gateway](../services/gateway/src/app.ts), the [personal allowlist](../services/resume-service/src/app.ts) and the browser session, [auth](../services/auth-service/src/app.ts), [profile](../services/profile-service/src/app.ts). The resume entry point enables personalEditorOnly.
 
 | Transport / methods | Current routes |
 | --- | --- |
