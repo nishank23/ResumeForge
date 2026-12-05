@@ -33,7 +33,7 @@ Inspect status/diff and task owner; preserve existing changes. Use strict TypeSc
 
 Reuse Vite/React federation, Hono, existing package/service seams, shared Performative/shadcn-style adapters and Tiptap. Preserve accessibility, device theme, reduced motion, real request feedback and document/PDF isolation. CareerZenith is a capability reference, not the visual design.
 
-Legacy generation/JD history/shared routes remain gated. The legacy quantify action no longer fabricates metrics; other legacy suggestions and client-authoritative Apply remain unapproved. The new /tailoring routes use stored proposals and an owned leased metadata queue. Read installed/current official docs for version-sensitive changes; do not silently upgrade. Run relevant checks and record actual results/limitations. Update affected contracts and the current tracker after meaningful work; historical tests are not fresh evidence.
+The legacy import, download, version, clone, tailor, gap-analysis, JD-history, generation, suggestion, apply-suggestion and task-run handlers were removed on 2026-12-05 with the user's approval; their Prisma models stay. Shared routes remain gated. The new /tailoring routes use stored proposals and an owned leased metadata queue. Read installed/current official docs for version-sensitive changes; do not silently upgrade. Run relevant checks and record actual results/limitations. Update affected contracts and the current tracker after meaningful work; historical tests are not fresh evidence.
 
 <!-- CODEGRAPH_START -->
 
