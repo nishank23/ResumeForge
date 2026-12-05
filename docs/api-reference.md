@@ -25,7 +25,7 @@ Paid Gemini requests are capped in resume-service before any work starts: POST `
 | AI requests per user per minute (sliding) | 6 | `AI_LIMIT_PER_MINUTE` |
 | AI requests for the whole site per UTC day | 300 | `AI_LIMIT_SITE_PER_DAY` |
 
-Overrides must be whole numbers from 1 to 100000; an invalid value stops resume-service at startup. Over a limit, the API returns 429 `rate_limited` with a `Retry-After` header (seconds) and a message naming the reset time; the gateway forwards both, and the resume MFE shows the message. Requests rejected as client errors (invalid input, version conflict, not found) are refunded; provider failures still count because the paid call may have happened. Counts are in memory in the single resume-service process, so they reset when the app restarts, including on each deploy.
+Overrides must be whole numbers from 1 to 100000; an invalid value stops resume-service at startup. Over a limit, the API returns 429 `rate_limited` with a `Retry-After` header (seconds) and a message naming the reset time; the gateway forwards both, and the resume MFE shows the message. Requests rejected as client errors (invalid input, version conflict, not found) are refunded. So are requests turned away because both process-wide Gemini slots were busy (503 "AI is busy. Retry shortly."), since nothing was sent. Provider failures still count because the paid call may have happened. A queued tailoring batch that meets a busy gate goes back to the queue without using one of its 3 attempts and retries on the next worker tick; the run's 30-minute expiry still bounds it. Counts are in memory in the single resume-service process, so they reset when the app restarts, including on each deploy.
 
 ## Saved PDF readability — 2026-10-26
 
