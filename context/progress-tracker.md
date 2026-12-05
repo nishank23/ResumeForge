@@ -1,5 +1,15 @@
 # Current progress
 
+## Audit fixes 1–3: tailoring start, paid AI quota, list load — 2026-12-05
+
+On `codex/audit-fixes`, from the repo audit.
+- **Tailoring Start works again.** Start and opening the optional questions first posted the JD to `/jd-match`, which now answers 410 `assessment_retired`, so every Start failed before queueing. The dialog no longer runs that preflight. The server already rejects a stale saved version with "Resume changed. Save or reopen it before tailoring." The questions now come from saved entries in resume order, not ranked by JD terms.
+- **Paid AI calls keep their quota slot.** The route refunded any client error, including a version conflict or a full history found after a paid Gemini or ATS call, so the daily cap did not bound spend. Provider clients now mark the request (`paidCallTracker` in `ai-usage.ts`) right before sending, and the route refunds only failures before that mark. Busy-gate refunds are unchanged.
+- **Full histories no longer dead-end.** At 100 retained job-fit results or suggestions, every new paid result was refused. Both now keep the newest rows that fit the 100-row and 2 MB bounds.
+- **Lighter list and worker scan.** `listResumes` omits `atsBreakdown` (up to 2 MB per row, 50 rows per page) and the tailoring worker's 5 s scan selects only IDs.
+
+Verified: resume-service unit tests 139/139, editor DB tests 25/25, resume DB tests 8/8. New tests: a paid failure keeps the only slot (429 next), Gemini and ATS clients mark only when they send, a full assessment history trims by count and by size, and a full suggestion history keeps the newest 100 in PostgreSQL. The two quota tests fail with the guard or the ATS mark removed. The tailoring dialog was checked in the synthetic UI harness: Start sends one request and shows review; a stale version shows the error and queues nothing. The full browser UI suite was not run (its CDP helper is not installed here).
+
 ## Slower tailoring poll; deploy stops on runtime grant changes — 2026-12-05
 
 On `codex/tailoring-poll`, split from `codex/housekeeping` (#27), which keeps the session cleanup.
