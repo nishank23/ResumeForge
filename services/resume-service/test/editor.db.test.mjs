@@ -18,6 +18,8 @@ import { createResumeUseCases } from "../dist/resume.js";
 import { createResumeApp } from "../dist/app.js";
 import { createAiUsageLimiter } from "../dist/ai-usage.js";
 import { ATS_RUBRIC } from "@resume-forge/shared-types";
+
+import { AiBusy } from "../dist/ats/ai.js";
 import { createGatewayApp } from "../../gateway/dist/app.js";
 import { loadResumeApi } from "../../../apps/resume-mfe/test/resume-api-loader.mjs";
 const { blankResume, createResumeApi, fromResumeContent, toResumeContent } =
@@ -724,6 +726,29 @@ test("owned editor persistence through client, gateway, service and restricted P
         assert.deepEqual(stored.atsBreakdown.tailoringOrigin.confirmedFacts,facts);
         const pdf=await a.download(copy.id,1);assert.equal(await pdf.slice(0,5).text(),"%PDF-");
       } finally {providers.tailor=originalWriter;}
+    });
+    await t.test("a busy AI gate leaves the tailoring batch queued without using an attempt; the next tick completes it", async () => {
+      const marker="Built a busy-gate marker service in Python.";
+      const d=blankResume("Fictional Busy Person");
+      d.sections=fromResumeContent({sections:[{id:"busy-projects",kind:"projects",label:"Projects",entries:[{id:"busy-entry",title:"Marker service",description:marker}]}]}).sections;
+      const source=await b.create(randomUUID(),d),runId=randomUUID();
+      await b.startTailoring(source.id,1,runId,"Backend Engineer. Python and PostgreSQL required. Build marker services for operations.");
+      const stored=async()=>(await owner.resume.findUnique({where:{id:source.id}})).atsBreakdown.tailoring.runs.find(r=>r.run.id===runId);
+      const before=await stored(),originalWriter=providers.tailor;
+      let busy=0;
+      // Only this resume's batch meets a full gate; other queued work proceeds normally.
+      providers.tailor=async(input)=>{if(JSON.stringify(input).includes(marker)){busy++;throw new AiBusy();}return originalWriter(input);};
+      try {
+        for(let tick=0;tick<10&&!busy;tick++) await resumes.processTailoringJobs();
+      } finally {providers.tailor=originalWriter;}
+      assert.equal(busy,1);
+      const queued=await stored();
+      assert.equal(queued.run.status,"queued");assert.equal(queued.run.error,null);
+      assert.equal(queued.attempts,before.attempts);assert.equal(queued.lease,null);assert.equal(queued.leaseUntil,0);
+      assert.equal((await b.tailoring(source.id)).run.status,"queued");
+      for(let tick=0;tick<10&&(await stored()).run.status!=="ready";tick++) await resumes.processTailoringJobs();
+      assert.equal((await b.tailoring(source.id)).run.status,"ready");
+      assert.deepEqual((await b.load(source.id)).content,source.content);
     });
     await t.test("tailoring cancellation, stale inputs, provider failure and restart recovery preserve the source", async () => {
       const d=blankResume("Synthetic Recovery");

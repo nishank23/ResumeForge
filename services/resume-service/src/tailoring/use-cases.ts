@@ -19,6 +19,7 @@ import type { ResumeServiceContext } from "../resume.js";
 import { ResumeError, type ResumeDetailDto } from "../contracts.js";
 import {
   createAiProviders,
+  AiBusy,
   AiUnavailable,
   TAILORING_MODEL,
   TAILORING_PROMPT_VERSION,
@@ -384,7 +385,8 @@ export function createTailoringUseCases(options: {
       let changes = stored.run.changes,
         after = stored.run.after,
         error: string | null = null,
-        done = false;
+        done = false,
+        busy = false;
       let draft = stored.draft,
         quality = stored.run.quality,
         warnings = stored.run.warnings,
@@ -540,12 +542,41 @@ export function createTailoringUseCases(options: {
           ).analysis;
         }
       } catch (e) {
+        busy = e instanceof AiBusy;
         error =
           e instanceof AiUnavailable
             ? e.message
             : e instanceof ResumeError && e.code === "invalid_input"
               ? e.message
               : "Tailoring could not finish. The source may have changed or access expired. Reopen it and retry.";
+      }
+      if (busy) {
+        // The local AI gate was full, so this batch never reached the provider:
+        // hand it back unchanged and without using an attempt; the next tick retries it.
+        await db.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${candidate.id}))`;
+          const current = await tx.resume.findUnique({
+            where: { id: candidate.id },
+          });
+          if (!current) return;
+          const h = history(current.atsBreakdown),
+            run = h.runs.find((v) => v.run.id === stored.run.id);
+          if (!run || !pending(run) || run.lease !== stored.lease) return;
+          run.lease = null;
+          run.leaseUntil = 0;
+          run.attempts--;
+          run.run.status = "queued";
+          await tx.resume.update({
+            where: { id: current.id },
+            data: {
+              atsBreakdown: metadata({
+                ...root(current.atsBreakdown),
+                tailoring: h,
+              }),
+            },
+          });
+        });
+        return;
       }
       // Do not use an expired actor to authorize new effects. Ownership is rechecked by the audit transaction; terminal cleanup only stores a sanitized error.
       await withPersonalAuditTransaction(
