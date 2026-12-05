@@ -1,6 +1,4 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import mammoth from "mammoth";
 import { pdfPageText } from "./pdf-text.js";
 
 const MAX_TEXT = 500_000;
@@ -42,6 +40,8 @@ async function extract() {
   if (input.mimeType === "application/pdf") {
     if (!buffer.subarray(0, 5).equals(Buffer.from("%PDF-")))
       throw new Error("Invalid PDF");
+    // Load each parser only for its own format: text uploads skip both.
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const loading = getDocument({
       data: new Uint8Array(buffer),
       isEvalSupported: false,
@@ -75,6 +75,7 @@ async function extract() {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   ) {
     checkDocx(buffer);
+    const { default: mammoth } = await import("mammoth");
     text = (await mammoth.extractRawText({ buffer })).value;
   } else if (
     input.mimeType === "text/plain" ||

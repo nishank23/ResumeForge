@@ -22,7 +22,11 @@
       "outputs": []
     },
     "@resume-forge/resume-service#test": {
-      "dependsOn": ["build", "@resume-forge/shared#build"],
+      "dependsOn": [
+        "build",
+        "@resume-forge/shared#build",
+        "@resume-forge/gateway#build"
+      ],
       "outputs": []
     },
     "clean": {

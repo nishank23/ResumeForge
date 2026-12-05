@@ -81,13 +81,17 @@ test("Google local auth with synthetic provider and real PostgreSQL", async (t) 
     email_verified: true,
     name: "Synthetic User",
   };
+  const issued = new Set();
   const provider = {
     authorizationURL(state, verifier) {
       assert.ok(verifier.length > 20);
+      issued.add(verifier);
       return `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`;
     },
-    async identity(code) {
+    async identity(code, verifier) {
       exchangeCalls++;
+      // The verifier must come back from the binding cookie unchanged.
+      if (!issued.has(verifier)) throw new Error("unknown verifier");
       if (code === "failure") throw new Error("private provider response");
       return identity;
     },
@@ -113,6 +117,12 @@ test("Google local auth with synthetic provider and real PostgreSQL", async (t) 
     request(`google/callback?state=${attempt.state}&code=${code}`, {
       headers: { Cookie: attempt.cookie },
     });
+  // The browser drops the binding cookie after any accepted callback.
+  const cleared = (response) =>
+    assert.match(
+      response.headers.getSetCookie().join("\n"),
+      /^oauth_binding=;.*Max-Age=0/m,
+    );
   const refresh = (credential, origin = "http://localhost:3000") =>
     request("refresh", {
       method: "POST",
@@ -182,8 +192,9 @@ test("Google local auth with synthetic provider and real PostgreSQL", async (t) 
           { headers: { Cookie: denied.cookie } },
         );
         assert.match(response.headers.get("location"), /cancelled/);
+        cleared(response);
         assert.match(
-          (await finish(denied)).headers.get("location"),
+          (await finish({ state: denied.state })).headers.get("location"),
           /invalid_callback/,
         );
         assert.match(
@@ -202,8 +213,9 @@ test("Google local auth with synthetic provider and real PostgreSQL", async (t) 
         initial = cookie(response, "refresh_token");
         assert.ok(initial);
         assert.match(response.headers.getSetCookie().join(";"), /HttpOnly/);
+        cleared(response);
         assert.match(
-          (await finish(attempt)).headers.get("location"),
+          (await finish({ state: attempt.state })).headers.get("location"),
           /invalid_callback/,
         );
         await finish(await begin());
@@ -216,6 +228,43 @@ test("Google local auth with synthetic provider and real PostgreSQL", async (t) 
           ),
           false,
         );
+      },
+    );
+    await t.test(
+      "URL floods hold no server state; missing or mismatched state is rejected",
+      async () => {
+        const starts = await Promise.all(
+          Array.from({ length: 2000 }, () => request("google/url")),
+        );
+        assert.deepEqual(new Set(starts.map((r) => r.status)), new Set([200]));
+        const first = await begin();
+        const second = await begin();
+        const calls = exchangeCalls;
+        for (const route of [
+          `google/callback?state=${second.state}&code=synthetic-code`,
+          "google/callback?code=synthetic-code",
+          "google/callback?state=&code=synthetic-code",
+        ]) {
+          const rejected = await request(route, {
+            headers: { Cookie: first.cookie },
+          });
+          assert.match(rejected.headers.get("location"), /invalid_callback/);
+          // A forged callback must not clear the real sign-in's cookie.
+          assert.equal(cookie(rejected, "oauth_binding"), undefined);
+        }
+        assert.match(
+          (
+            await request(`google/callback?state=${first.state}&code=x`, {
+              headers: { Cookie: "oauth_binding=not-a-binding" },
+            })
+          ).headers.get("location"),
+          /invalid_callback/,
+        );
+        assert.equal(exchangeCalls, calls);
+        const signedIn = await finish(first);
+        assert.match(signedIn.headers.get("location"), /signed_in=1/);
+        cleared(signedIn);
+        assert.equal(exchangeCalls, calls + 1);
       },
     );
     await t.test("matching email never merges provider subjects", async () => {

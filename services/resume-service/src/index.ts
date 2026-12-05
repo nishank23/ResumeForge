@@ -24,8 +24,6 @@ const resumes = createResumeUseCases(
   createAtsClient(config.authKey),
 );
 let workerBusy = false;
-// Each tick scans resumes for active runs; 5 s keeps that scan cheap when idle.
-// shortcut: a run's batches each wait up to one tick; chain ticks after work if that latency matters.
 const worker = setInterval(() => {
   if (workerBusy) return;
   workerBusy = true;
@@ -39,7 +37,7 @@ const worker = setInterval(() => {
     .finally(() => {
       workerBusy = false;
     });
-}, 5000);
+}, 1000);
 worker.unref();
 process.once("exit", () => {
   clearInterval(worker);

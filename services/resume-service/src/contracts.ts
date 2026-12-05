@@ -155,32 +155,6 @@ export const parsedResumeContentSchema = z
 
 export type ParsedResumeContentDto = z.infer<typeof parsedResumeContentSchema>;
 
-export const resumeImportRequestSchema = z
-  .object({
-    fileName: z.string().max(255),
-    mimeType: z
-      .enum([
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/msword",
-        "text/plain",
-        "text/markdown",
-        "application/json",
-      ])
-      .default("text/plain"),
-    fileBase64: z.string().max(15_000_000).optional(), // ~10MB file limit in base64
-    rawText: z.string().max(500_000).optional(),
-    title: z.string().max(200).optional(),
-    templateId: z.string().max(50).default("default"),
-  })
-  .strict()
-  .refine(
-    (data) => Boolean(data.fileBase64 || data.rawText),
-    "Either fileBase64 or rawText must be provided",
-  );
-
-export type ResumeImportRequest = z.infer<typeof resumeImportRequestSchema>;
-
 export const resumeParseRequestSchema = z
   .object({
     fileName: z.string().max(255),
@@ -233,17 +207,6 @@ export const resumeUpdateRequestSchema = z
   .strict();
 
 export type ResumeUpdateRequest = z.infer<typeof resumeUpdateRequestSchema>;
-
-export interface ResumeVersionDto {
-  readonly id: string;
-  readonly resumeId: string;
-  readonly versionNumber: number;
-  readonly content: ParsedResumeContentDto;
-  readonly createdAt: string;
-  readonly createdByUserId: string;
-}
-
-export type ResumeDownloadFormat = "json" | "markdown" | "text" | "html";
 
 export const resumeCreateRequestSchema = z
   .object({ id: z.string().uuid(), content: parsedResumeContentSchema })

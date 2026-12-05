@@ -4,11 +4,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { spawnSync } from "node:child_process";
-import { deflateSync, deflateRawSync } from "node:zlib";
 import { createDatabaseClient } from "@resume-forge/prisma-client";
 import { Client } from "../../../scripts/runtime-roles.mjs";
 import { createResumeUseCases } from "../dist/resume.js";
 import { createResumeApp } from "../dist/app.js";
+import { loadResumeApi } from "../../../apps/resume-mfe/test/resume-api-loader.mjs";
+const { blankResume, toResumeContent } = await loadResumeApi();
 
 const base = new URL(
   parseEnv(
@@ -30,7 +31,7 @@ const url = new URL(base);
 url.pathname = `/${databaseName}`;
 const owner = createDatabaseClient(url.href);
 
-test("Resume import, parsing and transactional persistence with real PostgreSQL", async (t) => {
+test("Resume creation, isolation and transactional persistence with real PostgreSQL", async (t) => {
   await lifecycle.connect();
 
   try {
@@ -120,39 +121,26 @@ test("Resume import, parsing and transactional persistence with real PostgreSQL"
     };
 
     const app = createResumeApp({ resolveActor, resumes: useCases });
-
-    let createdResumeId;
-    let resume2Id;
-    let resume3Id;
-
-    // 3. Test PDF resume file import via POST /api/v1/resume/import
-    await t.test("imports and persists a PDF resume with transactional audit", async () => {
-      const pdfText =
-        "BT\n/F1 12 Tf\n(Alice Engineer) Tj\nT*\n(Senior Cloud Architect) Tj\nT*\n(San Francisco, CA) Tj\nT*\n(alice@example.invalid) Tj\nT*\n(Professional Summary) Tj\nT*\n(Passionate cloud engineer with 10 years of experience) Tj\nT*\n(Work Experience) Tj\nT*\n(Staff Engineer - Acme Cloud) Tj\nT*\n(2020 - Present) Tj\nT*\n(Leading infrastructure and Kubernetes deployment) Tj\nET";
-
-      const deflated = deflateSync(Buffer.from(pdfText, "utf8"));
-      const pdfBody =
-        "%PDF-1.4\n1 0 obj\n<< /Length " +
-        deflated.length +
-        " /Filter /FlateDecode >>\nstream\n" +
-        deflated.toString("latin1") +
-        "\nendstream\nendobj\nxref\n0 2\n0000000000 65535 f \n0000000010 00000 n \ntrailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n100\n%%EOF";
-
-      const pdfBase64 = Buffer.from(pdfBody, "latin1").toString("base64");
-
-      const res = await app.request("/api/v1/resume/import", {
+    const create = (title) => {
+      const draft = blankResume("Alice Engineer");
+      draft.title = title;
+      return app.request("/api/v1/resume", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer alice-token",
         },
-        body: JSON.stringify({
-          fileName: "Alice_Cloud_Resume.pdf",
-          mimeType: "application/pdf",
-          fileBase64: pdfBase64,
-          title: "Alice Cloud Resume",
-        }),
+        body: JSON.stringify({ id: randomUUID(), content: toResumeContent(draft) }),
       });
+    };
+
+    let createdResumeId;
+    let resume2Id;
+    let resume3Id;
+
+    // 3. Create via the live editor route
+    await t.test("creates and persists an editor resume with transactional audit", async () => {
+      const res = await create("Alice Cloud Resume");
 
       assert.equal(res.status, 201);
       const body = await res.json();
@@ -188,53 +176,8 @@ test("Resume import, parsing and transactional persistence with real PostgreSQL"
       assert.equal(auditOutbox.deliveryState, "pending");
     });
 
-    // 4. Test DOCX resume file import
-    await t.test("imports and persists a DOCX resume", async () => {
-      const xml =
-        '<?xml version="1.0" encoding="UTF-8"?>' +
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-        "<w:body>" +
-        "<w:p><w:r><w:t>Alice Engineer</w:t></w:r></w:p>" +
-        "<w:p><w:r><w:t>Education</w:t></w:r></w:p>" +
-        "<w:p><w:r><w:t>MIT - M.S. - Computer Science</w:t></w:r></w:p>" +
-        "<w:p><w:r><w:t>2012 - 2014</w:t></w:r></w:p>" +
-        "</w:body>" +
-        "</w:document>";
-
-      const deflatedXml = deflateRawSync(Buffer.from(xml, "utf8"));
-      const fileName = "word/document.xml";
-      const fileNameBuf = Buffer.from(fileName, "utf8");
-
-      const header = Buffer.alloc(30);
-      header.writeUInt32LE(0x04034b50, 0);
-      header.writeUInt16LE(20, 4);
-      header.writeUInt16LE(0, 6);
-      header.writeUInt16LE(8, 8);
-      header.writeUInt16LE(0, 10);
-      header.writeUInt16LE(0, 12);
-      header.writeUInt32LE(0x12345678, 14);
-      header.writeUInt32LE(deflatedXml.length, 18);
-      header.writeUInt32LE(Buffer.byteLength(xml), 22);
-      header.writeUInt16LE(fileNameBuf.length, 26);
-      header.writeUInt16LE(0, 28);
-
-      const docxBuffer = Buffer.concat([header, fileNameBuf, deflatedXml]);
-      const docxBase64 = docxBuffer.toString("base64");
-
-      const res = await app.request("/api/v1/resume/import", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer alice-token",
-        },
-        body: JSON.stringify({
-          fileName: "Alice_MIT.docx",
-          mimeType:
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          fileBase64: docxBase64,
-          title: "Alice Academic Resume",
-        }),
-      });
+    await t.test("creates a second resume", async () => {
+      const res = await create("Alice Academic Resume");
 
       assert.equal(res.status, 201);
       const body = await res.json();
@@ -268,7 +211,7 @@ test("Resume import, parsing and transactional persistence with real PostgreSQL"
       assert.equal(res.status, 200);
       const body = await res.json();
       assert.ok(Array.isArray(body.data));
-      assert.equal(body.data.length, 2); // Alice imported 2 resumes
+      assert.equal(body.data.length, 2); // Alice created 2 resumes
     });
 
     // 7. Test cross-user isolation: Bob cannot access Alice's resume
@@ -285,22 +228,8 @@ test("Resume import, parsing and transactional persistence with real PostgreSQL"
 
     // 8. Multi-resume isolation: User A has 3 resumes; updating Resume 1 must update ONLY Resume 1
     await t.test("multi-resume isolation: updating Resume 1 leaves Resume 2 and Resume 3 untouched", async () => {
-      // 8a. Create 3rd resume for Alice via plain text import
-      const execText =
-        "Alice Engineer\nExecutive Vice President\nalice@example.invalid\n\nExecutive Summary\nExecutive engineering leader with 15+ years experience.\n\nExperience\nVP Engineering - Enterprise Tech\n2018 - Present\nScaling global engineering org.";
-      const res3 = await app.request("/api/v1/resume/import", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer alice-token",
-        },
-        body: JSON.stringify({
-          fileName: "Alice_Executive.txt",
-          mimeType: "text/plain",
-          fileBase64: Buffer.from(execText, "utf8").toString("base64"),
-          title: "Alice Executive Resume",
-        }),
-      });
+      // 8a. Create 3rd resume for Alice
+      const res3 = await create("Alice Executive Resume");
       assert.equal(res3.status, 201);
       const body3 = await res3.json();
       resume3Id = body3.data.id;
@@ -405,130 +334,6 @@ test("Resume import, parsing and transactional persistence with real PostgreSQL"
       assert.equal(staleRes.status, 409);
       const staleBody = await staleRes.json();
       assert.equal(staleBody.error.code, "revision_conflict");
-    });
-
-    // 9. Version history retrieval
-    await t.test("lists version history for a resume in descending order", async () => {
-      const res = await app.request(`/api/v1/resume/${createdResumeId}/versions`, {
-        method: "GET",
-        headers: { Authorization: "Bearer alice-token" },
-      });
-      assert.equal(res.status, 200);
-      const body = await res.json();
-      assert.ok(Array.isArray(body.data));
-      assert.equal(body.data.length, 2);
-      assert.equal(body.data[0].versionNumber, 2);
-      assert.equal(body.data[1].versionNumber, 1);
-    });
-
-    // 10. Resume download in multiple formats (json, markdown, text, html)
-    await t.test("downloads resume in markdown, json, text and html formats with audit trail", async () => {
-      // 10a. Markdown download
-      const mdRes = await app.request(
-        `/api/v1/resume/${createdResumeId}/download?format=markdown`,
-        {
-          method: "GET",
-          headers: { Authorization: "Bearer alice-token" },
-        },
-      );
-      assert.equal(mdRes.status, 200);
-      assert.equal(
-        mdRes.headers.get("content-type"),
-        "text/markdown; charset=utf-8",
-      );
-      assert.ok(
-        mdRes.headers.get("content-disposition")?.includes("attachment; filename="),
-      );
-      const mdText = await mdRes.text();
-      assert.ok(mdText.includes("# Alice Engineer"));
-      assert.ok(mdText.includes("Summary"));
-
-      // 10b. JSON download
-      const jsonRes = await app.request(
-        `/api/v1/resume/${createdResumeId}/download?format=json`,
-        {
-          method: "GET",
-          headers: { Authorization: "Bearer alice-token" },
-        },
-      );
-      assert.equal(jsonRes.status, 200);
-      assert.equal(
-        jsonRes.headers.get("content-type"),
-        "application/json; charset=utf-8",
-      );
-      const jsonObj = await jsonRes.json();
-      assert.ok(jsonObj.basics || jsonObj.sections);
-
-      // 10c. Text download
-      const txtRes = await app.request(
-        `/api/v1/resume/${createdResumeId}/download?format=text`,
-        {
-          method: "GET",
-          headers: { Authorization: "Bearer alice-token" },
-        },
-      );
-      assert.equal(txtRes.status, 200);
-      assert.equal(
-        txtRes.headers.get("content-type"),
-        "text/plain; charset=utf-8",
-      );
-
-      // 10d. HTML download
-      const htmlRes = await app.request(
-        `/api/v1/resume/${createdResumeId}/download?format=html`,
-        {
-          method: "GET",
-          headers: { Authorization: "Bearer alice-token" },
-        },
-      );
-      assert.equal(htmlRes.status, 200);
-      assert.equal(
-        htmlRes.headers.get("content-type"),
-        "text/html; charset=utf-8",
-      );
-      const htmlText = await htmlRes.text();
-      assert.ok(htmlText.includes("<!DOCTYPE html>"));
-      assert.ok(htmlText.includes("@media print"));
-
-      // Verify resume.downloaded audit event
-      const downloadAudit = await owner.auditOutbox.findFirst({
-        where: {
-          payload: {
-            path: ["action"],
-            equals: "resume.downloaded",
-          },
-        },
-      });
-      assert.ok(downloadAudit, "Audit event resume.downloaded must be captured");
-    });
-
-    // 11. Resume cloning
-    await t.test("clones an existing resume into a distinct draft copy", async () => {
-      const cloneRes = await app.request(
-        `/api/v1/resume/${createdResumeId}/clone`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer alice-token",
-          },
-          body: JSON.stringify({
-            title: "Alice Cloned Architect Resume",
-          }),
-        },
-      );
-      assert.equal(cloneRes.status, 201);
-      const cloneBody = await cloneRes.json();
-      assert.ok(cloneBody.data.id);
-      assert.notEqual(cloneBody.data.id, createdResumeId);
-      assert.equal(cloneBody.data.title, "Alice Cloned Architect Resume");
-      assert.equal(cloneBody.data.currentVersion, 1);
-
-      // Verify original resume is unchanged
-      const orig = await owner.resume.findUnique({
-        where: { id: createdResumeId },
-      });
-      assert.equal(orig.currentVersion, 2);
     });
 
     // 12. Resume deletion and foreign user protection
