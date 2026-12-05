@@ -8,6 +8,12 @@ test -f compose.cloud.yaml
 test -f docker/compose.cloud.test.yaml
 build=(docker build --platform linux/amd64 --build-arg "FORGE_PUBLIC_ORIGIN=$FORGE_PUBLIC_ORIGIN")
 "${build[@]}" --target checks -t forge-studio:checks .
+# Database suites: a throwaway PostgreSQL 18 + pgvector cluster inside one container,
+# loopback only. The rollback SQL is mounted because docs/ stays out of the build context.
+"${build[@]}" --target db-checks -t forge-studio:db-checks .
+docker run --rm --network none -e FORGE_DB_CHECKS=1 \
+  --mount "type=bind,src=$PWD/docs/resume-vector-rollback.sql,dst=/app/docs/resume-vector-rollback.sql,readonly" \
+  forge-studio:db-checks
 "${build[@]}" --target cloud-runtime -t forge-studio:cloud .
 "${build[@]}" --target cloud-web -t forge-studio-web:cloud .
 
