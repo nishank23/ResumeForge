@@ -3,9 +3,11 @@
 set -Eeuo pipefail
 umask 077
 
+# runtime-access.js holds the exact grants each service checks at startup. This script never
+# re-provisions roles, so a grant change must stop here, before the backup and container swap.
 schema_fingerprint() {
   docker run --rm --network none --entrypoint sh "$1" -c \
-    'cd /app && find packages/prisma-client/prisma -type f -exec sha256sum {} + && sha256sum scripts/runtime-roles.mjs docker/bootstrap.mjs docker/credentials.mjs' |
+    'cd /app && find packages/prisma-client/prisma -type f -exec sha256sum {} + && sha256sum scripts/runtime-roles.mjs docker/bootstrap.mjs docker/credentials.mjs packages/prisma-client/dist/runtime-access.js' |
     LC_ALL=C sort | sha256sum | cut -d ' ' -f 1
 }
 
@@ -54,7 +56,7 @@ deploy_release() {
   old_schema=$(schema_fingerprint "$old_app") || return 1
   new_schema=$(schema_fingerprint "$app_tag") || return 1
   if [[ "$old_schema" != "$new_schema" ]]; then
-    echo 'Schema or credential/bootstrap code changed. A reviewed migration release is required.' >&2
+    echo 'Schema, runtime grants or credential/bootstrap code changed. A reviewed migration release is required.' >&2
     return 1
   fi
   # This existing helper also restores the dump to a temporary verification database.

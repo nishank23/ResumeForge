@@ -2,15 +2,21 @@
 
 ## Expired session cleanup — 2026-12-05 (held for a migration release)
 
-On `codex/housekeeping` (#27). The 5 s tailoring poll moved to `codex/tailoring-poll`.
+On `codex/housekeeping` (#27). The 5 s tailoring poll shipped separately in #28.
 - **Session cleanup.** Refresh-session rows were never deleted. Auth-service now runs `deleteExpiredSessionFamilies` a minute after start and then daily. One statement deletes up to 1,000 whole families whose newest `expiresAt` is more than 30 days old, oldest first. Whole families go together, so no remaining row points at a deleted one through the Restrict `replacedById` link. A larger backlog drains over the following days.
-- **New grant.** The auth runtime role gains `DELETE` on `Session`, in `RUNTIME_GRANTS`. `deploy-cloud.sh` never runs bootstrap, and auth-service refuses to start when its grants differ, so the normal deploy cannot ship this. Once `codex/tailoring-poll` is in `main`, the deploy fingerprint covers `runtime-access.js` and stops this release before the backup or any container change.
+- **New grant.** The auth runtime role gains `DELETE` on `Session`, in `RUNTIME_GRANTS`. `deploy-cloud.sh` never runs bootstrap, and auth-service refuses to start when its grants differ, so the normal deploy cannot ship this. Since #28 the deploy fingerprint covers `runtime-access.js`, so a normal deploy of this branch stops before the backup or any container change.
 - **Release steps, each needing the user's approval on the VM:** back up; run this image's `bootstrap` service, which re-provisions the roles; then replace app and web and check health. Rollback order: run the previous image's `bootstrap` first, then restore the `ci-rollback` images, because the old auth-service also refuses an extra grant.
 
 Verified, through the restricted auth role:
 - A new auth DB test proves the one-family bound and keeps a family whose newest row is recent, even when its older row is 60 days old.
 - Rotated families left by earlier subtests are deleted without a Restrict error.
-- Before merging `main` into this branch: auth DB 13/13, workspace DB 22/22, prisma DB 14/14, auth 5/5, repo typecheck and lint 36/36. CI reruns every DB suite on the merged tree.
+- Before merging `main` into this branch: auth DB 13/13, workspace DB 22/22, prisma DB 14/14, auth 5/5, repo typecheck and lint 36/36. After merging `main`, CI's full verify, with every DB suite and the integration suite, passed.
+
+## Slower tailoring poll; deploy stops on runtime grant changes — 2026-12-05
+
+On `codex/tailoring-poll`, split from `codex/housekeeping` (#27), which keeps the session cleanup.
+- **Tailoring poll.** The worker now checks for queued tailoring every 5 s instead of every 1 s. Each check scans resumes for an active run, so idle database work drops five-fold. The cost: each batch of a run can start up to 5 s later, and a run has about three batches.
+- **Deploy guard.** `deploy-cloud.sh` never runs bootstrap, so it never re-provisions runtime roles, and every service refuses to start when its grants differ from `RUNTIME_GRANTS`. The schema fingerprint now also hashes `packages/prisma-client/dist/runtime-access.js`. A grant change stops the deploy before the backup or any container change, like a schema change, and needs a reviewed migration release.
 
 ## Smaller production app image — 2026-12-05
 
