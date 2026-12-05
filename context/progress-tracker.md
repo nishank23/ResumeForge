@@ -1,5 +1,17 @@
 # Current progress
 
+## Uploads of 8–10 MB and slow reads — 2026-12-05
+
+On `codex/upload-limits`.
+- nginx accepted request bodies up to 11 MB, but the browser sends files as base64 JSON, so a 10 MB file is about 13.4 MB. Uploads of 8–10 MB got nginx's HTML 413. `client_max_body_size` is now 15m, matching resume-service's 15,000,000-byte parse limit. The web container's `/tmp` tmpfs, where nginx buffers request bodies, goes from 32m to 64m.
+- The upload worker loaded pdfjs-dist and mammoth for every file, including TXT and Markdown. It now imports each parser only in its own branch. A text parse dropped from 528 ms cold and 64 ms warm to 30 ms and 16 ms.
+- When the 8-second read limit fires, the service now returns 503 `resume_unavailable` with "Reading the file took too long. Retry." instead of calling the file unreadable, and the import dialog shows that message.
+
+Verified:
+- Five forced full `pnpm test` runs passed 30/30 tasks. "POST /api/v1/resume/parse succeeds with valid JSON" took 55–99 ms, against 674–1,175 ms in three runs on `main`. It did not fail locally on `main`; the risk is on slower CI and the VM.
+- Upload tests 6/6, including the timeout message with mocked timers. Resume client 76/76. Docker tests 22/22. Typecheck and lint pass.
+- Not verified on the VM: a real 8–10 MB upload through nginx. The web container's `mem_limit` is still 32m, and tmpfs pages count toward it, so two large uploads at once may hit that limit.
+
 ## Busy AI gate no longer costs quota or fails tailoring — 2026-12-05
 
 On `codex/ai-busy-retry`. Resume-service allows two Gemini calls at a time per process; a third got `AiUnavailable("AI is busy")`. That error still used the user's daily AI quota, although nothing was sent, and a tailoring batch that met it was marked failed.

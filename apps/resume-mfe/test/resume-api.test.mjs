@@ -215,6 +215,30 @@ test("upload rejects unsupported and oversized files before a request", async ()
   assert.equal(calls, 0);
 });
 
+test("a slow upload read shows the server's retry message, not the unreadable-file advice", async () => {
+  const api = createResumeApi(
+    async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "resume_unavailable",
+            message: "Reading the file took too long. Retry.",
+          },
+        }),
+        { status: 503 },
+      ),
+    workspaceId,
+  );
+  await assert.rejects(
+    api.parse(
+      new File(["Synthetic Person"], "resume.txt", { type: "text/plain" }),
+    ),
+    (e) =>
+      e.code === "resume_unavailable" &&
+      e.message === "Reading the file took too long. Retry.",
+  );
+});
+
 test("imported profile links, project details and language values survive the editor adapter and save envelope", () => {
   const content = {
     title: "Synthetic import",
