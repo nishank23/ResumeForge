@@ -25,7 +25,7 @@ Paid Gemini requests are capped in resume-service before any work starts: POST `
 | AI requests per user per minute (sliding) | 6 | `AI_LIMIT_PER_MINUTE` |
 | AI requests for the whole site per UTC day | 300 | `AI_LIMIT_SITE_PER_DAY` |
 
-Overrides must be whole numbers from 1 to 100000; an invalid value stops resume-service at startup. Over a limit, the API returns 429 `rate_limited` with a `Retry-After` header (seconds) and a message naming the reset time; the gateway forwards both, and the resume MFE shows the message. Requests rejected as client errors (invalid input, version conflict, not found) are refunded; provider failures still count because the paid call may have happened. Counts are in memory in the single resume-service process, so they reset when the app restarts, including on each deploy.
+Overrides must be whole numbers from 1 to 100000; an invalid value stops resume-service at startup. Over a limit, the API returns 429 `rate_limited` with a `Retry-After` header (seconds) and a message naming the reset time; the gateway forwards both, and the resume MFE shows the message. Requests rejected as client errors (invalid input, version conflict, not found) are refunded. So are requests turned away because both process-wide Gemini slots were busy (503 "AI is busy. Retry shortly."), since nothing was sent. Provider failures still count because the paid call may have happened. A queued tailoring batch that meets a busy gate goes back to the queue without using one of its 3 attempts and retries on the next worker tick; the run's 30-minute expiry still bounds it. Counts are in memory in the single resume-service process, so they reset when the app restarts, including on each deploy.
 
 ## Saved PDF readability — 2026-10-26
 
@@ -35,7 +35,7 @@ GET/POST `/api/v1/resume/:id/readability` is connected through the gateway and p
 
 Full saved-source tailoring adds GET/POST `/api/v1/resume/:id/tailoring`, POST `/tailoring/cancel` and POST `/tailoring/apply` beneath the same owned resume. Start queues bounded work; Apply creates an independent copy from stored selections. [Bodies, scope, limits and manual checks](full-resume-tailoring.md). These routes do not activate the legacy `/tailor`, `/clone`, `/generate` or client-authored Apply paths.
 
-All external paths below use the /api/v1 prefix. Current source: [gateway](../services/gateway/src/app.ts), [personal allowlist](../services/resume-service/src/app.ts), [auth](../services/auth-service/src/app.ts), [profile](../services/profile-service/src/app.ts). The resume entry point enables personalEditorOnly.
+All external paths below use the /api/v1 prefix. Current source: [route table](../packages/shared-types/src/api-routes.ts), read by the [gateway](../services/gateway/src/app.ts), the [personal allowlist](../services/resume-service/src/app.ts) and the browser session, [auth](../services/auth-service/src/app.ts), [profile](../services/profile-service/src/app.ts). The resume entry point enables personalEditorOnly.
 
 | Transport / methods | Current routes |
 | --- | --- |
@@ -55,7 +55,7 @@ All external paths below use the /api/v1 prefix. Current source: [gateway](../se
 | Gateway GET/POST, PUT preferences | /resume/:id/jd-match and /resume/:id/jd-match/preferences |
 | Gateway POST | /resume/:id/ai-rewrite and /resume/:id/ai-rewrite/apply |
 | Profile service only, absent from gateway/UI | /profile/contact, /profile/complete and section CRUD for experience/education/skills/projects/certifications. |
-| Backend resume handlers, personal allowlist denies them | /jd and history/parse aliases; /resume/import, /resume/generate, /resume/:id/versions, clone, tailor, gap-analysis, suggest, apply-suggestion, download; /task-run/:id. |
+| Removed 2026-12-05 (no handler) | /jd and history/parse aliases; /resume/import, /resume/generate, /resume/:id/versions, clone, tailor, gap-analysis, suggest, apply-suggestion, download; /task-run/:id. |
 | Workspace business handlers, not connected | Workspace/member/grant/audit-list routes; safe local audit launcher exposes ingestion only on 4005. |
 | Planned | Storage service/R2, durable task transport and MCP. |
 
@@ -128,7 +128,7 @@ Implemented internal boundary (separate from `/api/v1`, never forwarded by the g
 | POST   | `/auth/logout`            | Revoke the session and clear client credentials                                                                                                     |
 | GET    | `/auth/me`                | Minimal identity/session summary; no raw provider data                                                                                              |
 
-Google local redirect lands directly on auth-service port 4001; no authorization code is forwarded through the frontend. LinkedIn callback remains planned. Verify the actual provider configuration and supported scopes during F02. OAuth login does not imply full LinkedIn profile-import access. Session transport/cookies and account linking depend on D08/D10.
+Google local redirect lands directly on auth-service port 4001; no authorization code is forwarded through the frontend. The server keeps no pending sign-ins: `/auth/google/url` puts the OAuth state, PKCE verifier and a 10-minute expiry in the httpOnly `oauth_binding` cookie (path `/api/v1/auth`, SameSite=Lax, Secure on https). The callback requires the query `state` to equal the cookie's state before any code exchange, then deletes the cookie. A mismatched callback leaves the cookie, so it cannot cancel a real sign-in. LinkedIn callback remains planned. Verify the actual provider configuration and supported scopes during F02. OAuth login does not imply full LinkedIn profile-import access. Session transport/cookies and account linking depend on D08/D10.
 
 ## Profile service
 

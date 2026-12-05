@@ -45,6 +45,12 @@ export class AiUnavailable extends Error {
     super(message);
   }
 }
+/** Both process-wide Gemini slots are taken. Nothing was sent, so a retry costs nothing. */
+export class AiBusy extends AiUnavailable {
+  constructor() {
+    super("AI is busy. Retry shortly.");
+  }
+}
 let active = 0;
 async function request(
   url: string,
@@ -54,7 +60,7 @@ async function request(
   maxBytes = 65536,
   timeoutMs = GEMINI_GENERATION_TIMEOUT_MS,
 ) {
-  if (active >= 2) throw new AiUnavailable("AI is busy. Retry shortly.");
+  if (active >= 2) throw new AiBusy();
   active++;
   const abort = new AbortController();
   const timer = setTimeout(() => {

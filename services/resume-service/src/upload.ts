@@ -49,7 +49,7 @@ export async function parseUploadedResume(input: ResumeParseRequest) {
         },
       );
       let settled = false;
-      const done = (text?: string) => {
+      const done = (text?: string, error?: ResumeError) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -57,13 +57,23 @@ export async function parseUploadedResume(input: ResumeParseRequest) {
         if (text) resolve(text);
         else
           reject(
-            new ResumeError(
-              "invalid_input",
-              "Could not extract readable text. Use an unencrypted text-based file.",
-            ),
+            error ??
+              new ResumeError(
+                "invalid_input",
+                "Could not extract readable text. Use an unencrypted text-based file.",
+              ),
           );
       };
-      const timer = setTimeout(() => { done(); }, 8000);
+      // A slow read is not an unreadable file: say so, so the user retries instead of converting it.
+      const timer = setTimeout(() => {
+        done(
+          undefined,
+          new ResumeError(
+            "resume_unavailable",
+            "Reading the file took too long. Retry.",
+          ),
+        );
+      }, 8000);
       worker.once("message", (value: unknown) => {
         const result = value as { text?: unknown };
         done(typeof result.text === "string" ? result.text : undefined);

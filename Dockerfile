@@ -32,6 +32,18 @@ RUN test ! -e .env && test ! -e .local && test ! -e .git && test ! -e check_resu
     && pnpm check --concurrency=2 && pnpm test --concurrency=2 \
     && node --test scripts/test/development-task.test.mjs scripts/test/local-vector-config.test.mjs docker/test/*.test.mjs
 
+# CI only, never shipped: real PostgreSQL 18 + pgvector with matching psql/pg_dump, the built
+# workspace and Node in one disposable container for the database suites (docker/db-checks.sh).
+FROM pgvector/pgvector:0.8.7-pg18-bookworm@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11 AS db-checks
+COPY --from=build /usr/local/bin/node /usr/local/bin/node
+COPY --from=build /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/pnpm/pnpm /usr/local/bin/pnpm && node --version && pnpm --version
+COPY --from=build /app /app
+WORKDIR /app
+ENV PATH=/usr/lib/postgresql/18/bin:$PATH
+ENTRYPOINT []
+CMD ["bash", "docker/db-checks.sh"]
+
 # Server production dependencies only, reinstalled offline from the build stage's store.
 # Prisma's install step reuses the engines the build stage already cached.
 FROM build AS prod-deps
