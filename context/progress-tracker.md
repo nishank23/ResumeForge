@@ -1,5 +1,17 @@
 # Current progress
 
+## Expired session cleanup and a slower tailoring poll — 2026-12-05
+
+On `codex/housekeeping`.
+- **Session cleanup.** Refresh-session rows were never deleted. Auth-service now runs `deleteExpiredSessionFamilies` a minute after start and then daily. One statement deletes up to 1,000 whole families whose newest `expiresAt` is more than 30 days old, oldest first. Whole families go together, so no remaining row points at a deleted one through the Restrict `replacedById` link. A larger backlog drains over the following days.
+- **New grant.** The auth runtime role gains `DELETE` on `Session`, in `RUNTIME_GRANTS`. Bootstrap applies it on deploy. The deploy schema fingerprint does not cover this file, so no migration review is triggered.
+- **Tailoring poll.** The worker now checks for queued tailoring every 5 s instead of every 1 s. Each check scans resumes for an active run, so idle database work drops five-fold. The cost: each batch of a run can start up to 5 s later, and a run has about three batches.
+
+Verified, through the restricted auth role:
+- A new auth DB test proves the one-family bound and keeps a family whose newest row is recent, even when its older row is 60 days old.
+- Rotated families left by earlier subtests are deleted without a Restrict error.
+- Auth DB 13/13, workspace DB 22/22, prisma DB 14/14, resume-service 168/168, auth 5/5, repo typecheck and lint 36/36.
+
 ## DOCX downloads and slow AI checks — 2026-12-05
 
 From the repository audit. On `codex/client-path-timeouts`:

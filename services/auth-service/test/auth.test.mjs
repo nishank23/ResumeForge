@@ -19,6 +19,7 @@ import {
 } from "../../../scripts/runtime-roles.mjs";
 import { createAuthApp } from "../dist/app.js";
 import { createGoogleProvider } from "../dist/google.js";
+import { deleteExpiredSessionFamilies } from "../dist/session-cleanup.js";
 
 const root = new URL("../../../", import.meta.url);
 const local = parseEnv(
@@ -567,6 +568,67 @@ test("Google local auth with synthetic provider and real PostgreSQL", async (t) 
           (await refresh(cookie(another, "refresh_token"))).status,
           401,
         );
+      },
+    );
+    await t.test(
+      "daily cleanup deletes only whole families expired for over 30 days",
+      async () => {
+        const day = 24 * 60 * 60 * 1000;
+        const user = await db.user.create({
+          data: { email: "cleanup@example.invalid", name: "Cleanup" },
+        });
+        // Oldest row first; each points at its replacement, as rotation does.
+        const family = async (...expiries) => {
+          const familyId = randomUUID();
+          let replacedById = null;
+          for (const expiry of [...expiries].reverse())
+            ({ id: replacedById } = await db.session.create({
+              data: {
+                userId: user.id,
+                refreshHash: randomBytes(32).toString("hex"),
+                familyId,
+                replacedById,
+                createdAt: new Date(time + (expiry - 30) * day),
+                expiresAt: new Date(time + expiry * day),
+              },
+            }));
+          return familyId;
+        };
+        const oldest = await family(-45, -40);
+        const old = await family(-31, -31, -31);
+        const mixed = await family(-60, -10);
+        const recent = await family(-29);
+        const live = await family(1, 1);
+        const left = async () =>
+          Object.fromEntries(
+            await Promise.all(
+              Object.entries({ oldest, old, mixed, recent, live }).map(
+                async ([key, familyId]) => [
+                  key,
+                  await db.session.count({ where: { familyId } }),
+                ],
+              ),
+            ),
+          );
+        // The restricted auth role runs it; one family per call is the bound here.
+        assert.equal(await deleteExpiredSessionFamilies(runtimeDb, time, 1), 2);
+        assert.deepEqual(await left(), {
+          oldest: 0,
+          old: 3,
+          mixed: 2,
+          recent: 1,
+          live: 2,
+        });
+        // Earlier subtests' rotated families may also qualify; they go too.
+        assert.ok((await deleteExpiredSessionFamilies(runtimeDb, time)) >= 3);
+        assert.deepEqual(await left(), {
+          oldest: 0,
+          old: 0,
+          mixed: 2,
+          recent: 1,
+          live: 2,
+        });
+        assert.equal(await deleteExpiredSessionFamilies(runtimeDb, time), 0);
       },
     );
   } finally {
