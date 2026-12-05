@@ -16,7 +16,8 @@ try {
   const config = loadLocalAuditConfig();
   // Bound pool connection, server statements and client-side query waits.
   db = createDatabaseClient(config.databaseUrl, { timeoutMs: 3_000 });
-  await assertRuntimeDatabaseRole(db, "auditRelay");
+  // No role check before the loop: a slow first query (a swapping VM right after a deploy
+  // backup) exited the worker and with it the whole app. Each pass checks before claiming.
   const send = createLocalAuditHttpTransport(config);
   let unavailable = false;
   let previousBacklog;
