@@ -1,5 +1,15 @@
 # Current progress
 
+## Audit worker no longer stops the app at startup — 2026-12-05
+
+The deploy of `42cabc6` (job posting links, PR #14) was rolled back. Production stayed on `768b806` and is healthy. The new app started every service, then about 30 seconds later the audit worker logged "failed to start/run" and exited. The launcher stops the whole app when any child exits, so the container restarted until Compose marked it unhealthy. The restored previous image hit the same failure first, so the rollback reported "operator attention", but it recovered on a later restart.
+
+Cause: the worker checked its database role once before its retry loop, with a 3-second query limit. Right after the deploy's backup check the 1 GB VM is swapping, so that first query can time out. Inside the loop, every pass already checks the role and retries on any error. On `codex/audit-worker-start` the one-time check is removed, so a slow database means "unavailable; retrying" instead of a stopped app. No audit intent is claimed until the per-pass role check passes.
+
+The same run lost its deployment log to a one-off `Permission denied (publickey)` from IAP. `deploy-remote.sh` now tries the log read three times.
+
+Verified locally: with the database stopped, the worker kept running and logged "unavailable; retrying". It claimed batches once the database started and stopped cleanly on SIGTERM. Worker tests 8/8 and deploy-remote tests 5/5.
+
 ## Job posting links — 2026-12-04
 
 On `codex/jd-link-intake`. Job fit and Tailoring have an optional "Job posting link" field. "Read posting" calls `POST /api/v1/resume/job-link`, which fills the editable job description box. The user reviews the text, and can undo the import while it is unedited. No AI runs and nothing is stored until they start a check.

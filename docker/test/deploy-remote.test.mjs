@@ -91,6 +91,7 @@ test("a failed deployment reports its exit status after printing the log", () =>
   const run = trial({
     poll: [show("failed", "failed", 1)],
     log: [
+      { code: 255 },
       {
         code: 0,
         out: "Release failed; restoring the previous app and web images.",
@@ -100,7 +101,8 @@ test("a failed deployment reports its exit status after printing the log", () =>
   assert.equal(run.status, 1);
   assert.match(run.stdout, /restoring the previous/);
   assert.match(run.stderr, /Deployment failed with status 1\./);
-  assert.deepEqual(run.kinds, ["start", "poll", "log", "cleanup"]);
+  // One refused session is retried before giving up on the log.
+  assert.deepEqual(run.kinds, ["start", "poll", "log", "log", "cleanup"]);
 });
 
 test("an unconfirmed start still follows a unit that did start", () => {

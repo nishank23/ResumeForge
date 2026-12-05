@@ -59,7 +59,12 @@ while :; do
 done
 
 # The same release output the pipe used to stream; failed app logs stay root-only on the VM.
-vm "sudo journalctl -u $unit -o cat --no-pager" || echo "Could not read the deployment log. Inspect VM unit $unit." >&2
+# IAP/OS Login sometimes refuses one session (2026-12-05: "Permission denied (publickey)").
+for attempt in 1 2 3; do
+  vm "sudo journalctl -u $unit -o cat --no-pager" && break
+  (( attempt < 3 )) || echo "Could not read the deployment log. Inspect VM unit $unit." >&2
+  sleep "$poll_seconds"
+done
 vm "sudo systemctl stop $unit; sudo systemctl reset-failed $unit" >/dev/null 2>&1 || true
 [[ "$status" == 0 ]] || { echo "Deployment failed with status $status." >&2; exit 1; }
 echo "Deployment unit $unit finished."
