@@ -55,7 +55,7 @@ All external paths below use the /api/v1 prefix. Current source: [gateway](../se
 | Gateway GET/POST, PUT preferences | /resume/:id/jd-match and /resume/:id/jd-match/preferences |
 | Gateway POST | /resume/:id/ai-rewrite and /resume/:id/ai-rewrite/apply |
 | Profile service only, absent from gateway/UI | /profile/contact, /profile/complete and section CRUD for experience/education/skills/projects/certifications. |
-| Backend resume handlers, personal allowlist denies them | /jd and history/parse aliases; /resume/import, /resume/generate, /resume/:id/versions, clone, tailor, gap-analysis, suggest, apply-suggestion, download; /task-run/:id. |
+| Removed 2026-12-05 (no handler) | /jd and history/parse aliases; /resume/import, /resume/generate, /resume/:id/versions, clone, tailor, gap-analysis, suggest, apply-suggestion, download; /task-run/:id. |
 | Workspace business handlers, not connected | Workspace/member/grant/audit-list routes; safe local audit launcher exposes ingestion only on 4005. |
 | Planned | Storage service/R2, durable task transport and MCP. |
 

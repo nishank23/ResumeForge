@@ -1,5 +1,15 @@
 # Current progress
 
+## Legacy resume routes removed — 2026-12-05
+
+User-approved, on `codex/remove-legacy`. The personal allowlist and the gateway already blocked these, so no live screen used them:
+- Routes removed from the resume service: import, download, versions, clone, tailor, gap-analysis, `/jd*` history, generate, suggest, apply-suggestion and task-run, plus their use cases in `resume.ts`.
+- Modules removed: suggestion-engine, generator-contracts, gap-analyzer, gap-contracts, ats-scorer, formatter, content-mapper and extractor, their tests, and the dead import/JD/tailor schemas. `jd-parser` stays, because tailoring and ATS use it.
+- Prisma models and the 27 permission names are unchanged.
+- `resume.test.mjs` now creates resumes through the live editor route. It keeps the isolation, conflict and audit checks and drops only the removed version, download and clone checks.
+- A route test proves all 17 removed paths return 404.
+- The parse route now sets `X-Request-Id` before authentication, like the other routes.
+
 ## Database suites fixed and run in CI — 2026-12-05
 
 On `codex/db-tests-ci`. Before, CI never ran a database suite, and the editor suite had 9 of 24 failing on `main`:
@@ -182,7 +192,7 @@ Source evidence and missing scope: [implementation audit](../docs/implementation
 
 ## Important unresolved work
 
-Legacy quantify no longer fabricates metrics. Other legacy suggestions and client-authored Apply remain gated. Bounded full tailoring and a persisted leased queue are implemented; dedicated distributed tasks, seniority/gap calibration, master-profile importer, URL ingestion, DOCX export, personal tracker, billing and cover letters remain unfinished.
+Legacy suggestions, client-authored Apply and the other gated legacy handlers were removed on 2026-12-05. Bounded full tailoring and a persisted leased queue are implemented; dedicated distributed tasks, seniority/gap calibration, master-profile importer, URL ingestion, DOCX export, personal tracker, billing and cover letters remain unfinished.
 
 Shared contact permissions/events, roles/consent and safe business runtime remain incomplete. Actual exported-file checks, readable pagination, hosted identity, backups/retention and production cost limits remain release work. The reported Docker app-level AI failure still needs its exact action/error; prior fictional provider probes succeeded.
 
