@@ -38,6 +38,8 @@ export const RUNTIME_GRANTS: Readonly<
       privilege: "UPDATE",
       columns: ["revokedAt", "replacedById"],
     },
+    // Daily cleanup deletes whole expired refresh families.
+    { table: "Session", privilege: "DELETE" },
     {
       table: "UserProfile",
       privilege: "SELECT",

@@ -6,6 +6,7 @@ import {
 import { loadConfig } from "./config.js";
 import { createGoogleProvider } from "./google.js";
 import { createAuthApp } from "./app.js";
+import { scheduleSessionCleanup } from "./session-cleanup.js";
 
 const config = loadConfig();
 const db = createDatabaseClient(config.DATABASE_URL, { timeoutMs: 3_000 });
@@ -17,6 +18,7 @@ try {
     "Restricted auth database access unavailable. Run pnpm db:runtime:init and check local database status.",
   );
 }
+scheduleSessionCleanup(db);
 const origin = `http://localhost:${String(config.AUTH_SERVICE_PORT)}`;
 const provider =
   config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET

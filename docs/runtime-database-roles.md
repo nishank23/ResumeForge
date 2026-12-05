@@ -33,7 +33,7 @@ Restart the personal stack with `pnpm dev:personal`. The launcher loads the prim
 
 | Role | Allowed boundary |
 | --- | --- |
-| rf_local_auth | Identity/OAuth/session reads and inserts; limited session revocation/replacement updates; personal Workspace bootstrap; selected profile onboarding columns. |
+| rf_local_auth | Identity/OAuth/session reads and inserts; limited session revocation/replacement updates; deletion of session families expired for 30+ days; personal Workspace bootstrap; selected profile onboarding columns. |
 | rf_local_profile | Profile and separate contact reads/inserts/updates; Education, Experience, Skill, UserProject and Certification CRUD; scoped Workspace reads; AuditOutbox insert. |
 | rf_local_resume | Resume/version reads/inserts, allowlisted Resume updates; empty UserProfile FK anchor and selected ownership columns; scoped Workspace reads; ResumeSearchChunk read/insert/delete; AuditOutbox insert. |
 | rf_local_audit_relay | Outbox read and limited delivery/lease/backoff/acknowledgement updates; no event-payload mutation or domain access. |
