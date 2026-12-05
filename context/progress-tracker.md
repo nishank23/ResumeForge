@@ -1,5 +1,11 @@
 # Current progress
 
+## Slower tailoring poll; deploy stops on runtime grant changes — 2026-12-05
+
+On `codex/tailoring-poll`, split from `codex/housekeeping` (#27), which keeps the session cleanup.
+- **Tailoring poll.** The worker now checks for queued tailoring every 5 s instead of every 1 s. Each check scans resumes for an active run, so idle database work drops five-fold. The cost: each batch of a run can start up to 5 s later, and a run has about three batches.
+- **Deploy guard.** `deploy-cloud.sh` never runs bootstrap, so it never re-provisions runtime roles, and every service refuses to start when its grants differ from `RUNTIME_GRANTS`. The schema fingerprint now also hashes `packages/prisma-client/dist/runtime-access.js`. A grant change stops the deploy before the backup or any container change, like a schema change, and needs a reviewed migration release.
+
 ## Smaller production app image — 2026-12-05
 
 On `codex/slim-image`. The `cloud-runtime` stage was the whole build stage: every dev dependency, the pnpm store, Prisma's download cache and all sources. A new `prod-deps` stage reinstalls the six services' production dependencies offline from the build stage's store. The runtime stage starts from the same pinned Node base and copies only `dist`, `docker/`, `scripts/`, package manifests, the Prisma schema and migrations, pnpm and those dependencies.
