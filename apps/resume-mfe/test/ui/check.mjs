@@ -1142,6 +1142,28 @@ try {
   page = await openWriting("?view=tailoring");
   await page.eval('document.querySelector(".rf-tailoring-optional").open=true');
   await wait(page, '!!document.querySelector("#experience-answer")');
+  const firstRole =
+    'document.querySelector(".rf-experience-interview h4").textContent';
+  await check(
+    page,
+    "optional questions start with the role the JD names, not resume order",
+    `${firstRole}==="Backend Developer"`,
+  );
+  await fill(
+    page,
+    ".rf-tailoring-job textarea",
+    "Customer support analyst: answer customer tickets and update help articles every week.",
+  );
+  await wait(page, `${firstRole}==="Support Analyst"`);
+  await check(
+    page,
+    "a JD that names no saved role keeps resume order, and ranking sends nothing",
+    "window.__resumeUx.events.length===0",
+  );
+  await page.close();
+  page = await openWriting("?view=tailoring");
+  await page.eval('document.querySelector(".rf-tailoring-optional").open=true');
+  await wait(page, '!!document.querySelector("#experience-answer")');
   await fill(
     page,
     "#experience-answer",

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { jdTerms } from "@resume-forge/resume-core";
 import {
   experienceEntries,
   confirmExperience,
@@ -108,6 +109,32 @@ test("adaptive intake prioritizes related thin entries and caps the whole interv
   assert.ok(!prompts.some((p) => p.kind === "tools"));
   assert.ok(!prompts.some((p) => p.label.includes("Kubernetes")));
   assert.deepEqual(confirmExperience(d, []), []);
+});
+test("terms read from the pasted JD put matching entries ahead of resume order", () => {
+  const d = doc();
+  d.sections[0].entries.unshift({
+    ...structuredClone(d.sections[0].entries[0]),
+    id: "support",
+    title: "Support Analyst",
+    description: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Answered customer tickets." }],
+        },
+      ],
+    },
+  });
+  assert.equal(experiencePrompts(d)[0].entry.itemId, "support");
+  const prompts = experiencePrompts(
+    d,
+    jdTerms(
+      "Backend Engineer: build Python APIs and PostgreSQL data services. Kubernetes is preferred.",
+    ),
+  );
+  assert.ok(prompts.length > 0 && prompts.length <= 3);
+  assert.ok(prompts.every((p) => p.entry.itemId === "first"));
 });
 test("complete evidence needs no extra questions, while vague outcomes remain optional prompts", () => {
   const d = doc(),

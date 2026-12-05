@@ -9,6 +9,7 @@ import {
   Select,
   StudioPrompt,
 } from "@resume-forge/shared";
+import { jdTerms } from "@resume-forge/resume-core";
 import {
   applyTailoringPreview,
   type TailoringState,
@@ -68,6 +69,8 @@ export function TailoringDialog({
 }) {
   const [state, setState] = useState<TailoringState | null>(null);
   const [text, setText] = useState(initialJd);
+  // Ranks the optional questions in the browser; the JD is sent only by Start.
+  const terms = useMemo(() => jdTerms(text), [text]);
   const [selected, setSelected] = useState<string[]>([]);
   const [title, setTitle] = useState(`${base.title} · tailored`.slice(0, 200));
   const [step, setStep] = useState<"job" | "review" | "ready">("job");
@@ -514,13 +517,12 @@ export function TailoringDialog({
                 onSubmit={start}
               />
               {text.trim().length >= 50 ? (
-                <details
-                  className="rf-tailoring-optional"
-                >
+                <details className="rf-tailoring-optional">
                   <summary>Add experience I left out (optional)</summary>
                   <TailoringExperience
                     doc={base}
                     answers={answers}
+                    terms={terms}
                     disabled={busy || !!disabledReason}
                     onChange={(next) => {
                       setAnswers(next);
