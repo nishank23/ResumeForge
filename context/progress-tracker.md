@@ -1,5 +1,25 @@
 # Current progress
 
+## Database suites fixed and run in CI — 2026-12-05
+
+On `codex/db-tests-ci`. Before, CI never ran a database suite, and the editor suite had 9 of 24 failing on `main`:
+- Tests posted to the retired `POST /jd-match` and `POST /readiness` routes, which answer 410 `assessment_retired`.
+- Tailoring tests hit the default 5 per day tailoring limit, because no AI usage limiter was injected.
+
+Test-only fixes in `editor.db.test.mjs`:
+- The harness injects `createAiUsageLimiter` with high limits and a synthetic Job fit client.
+- JD checks now use `/ats-assessment`: version scoping, replay without provider egress, consent, owner isolation, model-switch refresh, and revision conflicts.
+- Readiness evaluations and search vectors can only be created by the retired POST use cases, which still exist and feed the live GET, preferences and RLS paths. The tests now create them by calling those use cases directly as the owner, and also assert that the retired HTTP POSTs return 410 and do no provider work.
+- Two assertions now match the product since the Job fit change (2d75278): Job fit only shows an assessment of the current saved version, and a tailored copy carries no generic readiness score.
+- No isolation, RLS or audit assertion was removed.
+
+CI: `docker/ci-cloud.sh` builds the CI-only `db-checks` image (the pinned pgvector PG 18 image plus Node, pnpm and the built workspace). It runs `docker/db-checks.sh` with `--network none`, which starts a throwaway cluster on loopback and runs every database suite.
+
+Pass counts, local PostgreSQL, before and after:
+- editor: 15/24 before, 24/24 after.
+- Unchanged and passing: prisma-client 14/14, workspace 22/22, profile 106/106, resume `test:db` 35/35.
+- In the `db-checks` container (arm64, local Docker), all six suites passed in 28 s: the five above plus auth 12/12.
+
 ## DOCX downloads and slow AI checks — 2026-12-05
 
 From the repository audit. On `codex/client-path-timeouts`:
