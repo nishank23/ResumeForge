@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseUploadedResume } from "../dist/upload.js";
+import { withStall } from "./stall.mjs";
 const request = (file, mimeType) => ({
   fileName: file,
   mimeType,
@@ -81,5 +82,21 @@ test("a read that outlasts the limit asks for a retry instead of calling the fil
     (e) =>
       e.code === "resume_unavailable" &&
       e.message === "Reading the file took too long. Retry.",
+  );
+});
+test("parsing runs in the worker, so long unbroken text cannot stall other requests", async () => {
+  // About 1.5 s of parser regex work on a laptop: a long stall if it ran on the service thread.
+  const { value, error, stall } = await withStall(() =>
+    parseUploadedResume({
+      fileName: "long.txt",
+      mimeType: "text/plain",
+      rawText: `Synthetic Person\n${"a".repeat(30_000)}`,
+    }),
+  );
+  assert.ok(stall < 500, `service thread stalled ${Math.round(stall)} ms`);
+  // A slower machine may reach the 8 s limit instead; the service stays responsive either way.
+  assert.ok(
+    value?.rawText.length > 30_000 || error?.code === "resume_unavailable",
+    String(error),
   );
 });
