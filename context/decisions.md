@@ -2,6 +2,8 @@
 
 ## Confirmed
 
+- On 2026-12-06 the user approved the animated ASCII field on phones, tablets and narrow windows. `AsciiSpotlight` animates on every device. Reduced motion, quiet mode, offscreen fields and hidden tabs keep the static field. Touch screens get no cursor spotlight, because the upstream spotlight follows `mousemove` only.
+
 - On 2026-10-23 the user approved an owned ATS microservice using existing Gemini and no new subscription. This supersedes the fixed readiness/JD weights and earlier no-new-service restriction for scoring. Active Job fit requires a pasted JD, extracts actual requirements, validates exact evidence and computes transparent supported-requirement coverage. No generic formatting/length scores, proprietary ATS parity or guaranteed hiring result. Historical scores remain stored; hover Improve with AI stays. [Contract](../docs/ats-assessment.md).
 
 - On 2026-10-20 the user selected personal private `nishank23/ResumeForge` for the complete product, including organization `feature` tailoring. Canonical local path: `/Users/nishankbansal/Downloads/ResumeForge`, remote `origin`, release branch `main`. Existing cloud deployment/loader and private data/configuration must survive integration. Local organization checkout retirement follows preservation and verified personal publication; remote organization branches are retained.

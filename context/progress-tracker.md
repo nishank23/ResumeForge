@@ -1,5 +1,14 @@
 # Current progress
 
+## ASCII animation on phones and touch screens — 2026-12-06
+
+On `codex/mobile-ascii-animation`, after #32.
+- **Why.** Phones, tablets and windows 768 px wide or narrower showed static ASCII on the sign-in scene, the library start card and the upload panel. Shared `AsciiSpotlight` did not mount the Performative `AsciiHero` canvas when the screen was narrow or the pointer was coarse. The other Performative components already worked on mobile.
+- **Change.** With the user's approval, the canvas runs on every device. Reduced motion, quiet mode, offscreen fields and hidden tabs still get the static field. Touch screens get no cursor spotlight: upstream follows `mousemove` only, so the spotlight would stick at the last tap.
+- **Cost.** A copy of the upstream render loop, run on a Mac at device pixel ratio 2: the 375×812 phone field is 3.6k glyphs at about 3 ms per frame. The 1440×900 desktop field, which already shipped, is 15.4k glyphs at about 12.5 ms. The field draws 10 frames per second.
+
+Verified: shared tests 21/21, lint and typecheck pass. The new `ascii-spotlight.test.mjs` renders the field for a phone, a touch screen, a narrow window and a desktop, and all four animate. Under reduced motion and quiet mode all four stay static. The phone case fails on the previous build. The full browser UI suite passed 274 checks. In the built-in browser with the mobile preset (375×812, touch), the sign-in and library canvases animate, a synthetic mouse move does not light the field, and quiet mode stays static. At desktop width the spotlight follows the mouse. No real phone was tested.
+
 ## Audit fixes 1–3: worker-only parsing, disk snapshots, Compose drift — 2026-12-06
 
 On `codex/audit-fixes-2`, from the second repo audit.

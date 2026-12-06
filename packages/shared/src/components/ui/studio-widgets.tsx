@@ -35,7 +35,7 @@ const fullScreenField = `${staticField
   .map((line) => line.repeat(3))
   .join("\n")}\n`.repeat(4);
 
-/** Bounded, decorative canvas. Static ASCII remains on touch, quiet or hidden views. */
+/** Bounded, decorative canvas on every device. Static ASCII remains in quiet or hidden views. */
 export function AsciiSpotlight({
   theme = "light",
   reducedMotion,
@@ -50,8 +50,8 @@ export function AsciiSpotlight({
   const host = useRef<HTMLDivElement>(null);
   const quiet = useReducedMotion() || reducedMotion === true;
   const visible = useDecorativeActivity(host);
-  const { isCompact, isCoarsePointer } = useMobileOrTouchViewport();
-  const active = visible && !quiet && !isCompact && !isCoarsePointer;
+  const { isCoarsePointer } = useMobileOrTouchViewport();
+  const active = visible && !quiet;
   return (
     <div
       ref={host}
@@ -70,7 +70,8 @@ export function AsciiSpotlight({
           spotlightOpacity={0.9}
           spotlightRadius={11}
           frameMs={100}
-          reactive
+          // Upstream follows mousemove only: on touch the spotlight would stick at the last tap.
+          reactive={!isCoarsePointer}
           style={{ position: "absolute", inset: 0, background: "transparent" }}
         />
       ) : null}
