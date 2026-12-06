@@ -1,5 +1,14 @@
 # Current progress
 
+## Audit fixes 1–3: worker-only parsing, disk snapshots, Compose drift — 2026-12-06
+
+On `codex/audit-fixes-2`, from the second repo audit.
+- **Slow input no longer stalls the resume service.** Two parsers ran on the service thread with regexes that slow down with the square of the input length: resume text parsing (80k unbroken letters took 13 s) and job page reading (140k characters of unclosed `<script` took 16.5 s). While they ran, every request in the service waited. Parsing now runs inside the upload worker after extraction, and fetched job pages are read there too. One runner, `runUploadWorker` in `upload.ts`, applies the 8 s limit, the heap limits and the shared two-worker cap. Page reading moved unchanged to `job-page.ts`, which has no imports, so the worker still starts in about 35 ms (21 ms warm).
+- **Daily disk snapshots.** Everything lived on one disk with no copy elsewhere. Resource policy `resumeforge-daily` now snapshots disk `resumeforge-demo` every day at 03:00 UTC, keeps 14 days, and keeps snapshots if the disk is deleted. The first runs on 2026-12-07; none has been restored yet. See [cloud deployment](../docs/cloud-deployment.md).
+- **Compose changes can no longer ship silently.** Releases never updated `/opt/resumeforge/compose.cloud.yaml`, so #22's web tmpfs change (32m to 64m) never reached the VM. The bundle now carries the repository file, and `deploy-cloud.sh` stops before load, backup or tags when it differs from the VM copy. With approval, the current file was installed on the VM; the old one is kept as `compose.cloud.yaml.20261014.bak`. Nothing restarted; web gets 64m on the next release. See [CI/CD](../docs/ci-cd.md).
+
+Verified: resume-service tests 141/141, deploy tests 23/23, lint and typecheck pass. New tests: parsing 30k unbroken letters and reading 6,000 unclosed `<script` tags leave the service thread responsive (longest stall under 500 ms; about 1.5 s without the fix), and a changed Compose file stops the release before load, backup or tags. Each new test fails with its fix removed.
+
 ## Deploy image leak; #29 deployed — 2026-12-05
 
 The first deploy of `ae14a45` (#29) stopped at the disk check before any change: 2.0 GB free of 30 GB. Ten untagged old app/web images held about 14 GB. Each deploy moves `ci-rollback` to the image it replaces; the previous rollback image had already lost its `release-*` tag, so it was left with no tag, and the cleanup only removed `release-*` tags. Backups were not the cause (20 archives, 4.7 MB).

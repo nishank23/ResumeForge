@@ -93,6 +93,12 @@ function trial(mode, id = release) {
       "name: resumeforge-demo\n",
     );
     writeFileSync(
+      join(bundle, "compose.cloud.yaml"),
+      mode === "compose"
+        ? "name: resumeforge-demo\nservices: {}\n"
+        : "name: resumeforge-demo\n",
+    );
+    writeFileSync(
       join(root, "etc/resumeforge/provider.env"),
       "GEMINI_API_KEY=PRIVATE_CANARY_DO_NOT_LOG\n",
       { mode: 0o600 },
@@ -268,6 +274,19 @@ for (const mode of [
       ["old-app", "old-web", null],
     );
   });
+test("a changed Compose file stops the release before load, backup or tags", () => {
+  const result = trial("compose");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /compose\.cloud\.yaml in this release differs/);
+  assert.deepEqual(
+    result.calls.filter(
+      (call) =>
+        call[0] === "resumeforge-backup" ||
+        (call[0] === "docker" && ["load", "tag", "compose"].includes(call[1])),
+    ),
+    [],
+  );
+});
 test("retry of an already healthy release does not restart or back up again", () => {
   const result = trial("retry");
   assert.equal(result.status, 0, result.stderr);

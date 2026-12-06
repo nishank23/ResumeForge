@@ -1,5 +1,8 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { pageText } from "./job-page.js";
+import { parseResumeText } from "./parser.js";
 import { pdfPageText } from "./pdf-text.js";
+import type { UploadWorkerInput } from "./upload.js";
 
 const MAX_TEXT = 500_000;
 function checkDocx(buffer: Buffer) {
@@ -33,8 +36,7 @@ function checkDocx(buffer: Buffer) {
   }
   if (!document) throw new Error("Not a Word document");
 }
-async function extract() {
-  const input = workerData as { fileBase64: string; mimeType: string };
+async function extract(input: { fileBase64: string; mimeType: string }) {
   const buffer = Buffer.from(input.fileBase64, "base64");
   let text = "";
   if (input.mimeType === "application/pdf") {
@@ -92,8 +94,17 @@ async function extract() {
     throw new Error("No readable text or too much text");
   return text;
 }
+// Parsing and page reading run here, not in the service thread: their regexes slow down
+// sharply on long unbroken input, and only this worker's limits can stop them.
+async function read(input: UploadWorkerInput) {
+  return "page" in input
+    ? pageText(input.page, input.mime)
+    : parseResumeText(await extract(input), input.fileName);
+}
 try {
-  parentPort?.postMessage({ text: await extract() });
+  parentPort?.postMessage({
+    value: await read(workerData as UploadWorkerInput),
+  });
 } catch {
   parentPort?.postMessage({ error: "invalid_input" });
 }

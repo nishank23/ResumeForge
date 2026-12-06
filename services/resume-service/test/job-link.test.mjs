@@ -4,14 +4,15 @@ import { gzipSync } from "node:zlib";
 import {
   createJobLinkFetcher,
   createJobLinkLimiter,
-  extractJobText,
   isPublicAddress,
   JOB_TEXT_LIMIT,
   parseJobLink,
   pinnedLookup,
 } from "../dist/job-link.js";
+import { extractJobText } from "../dist/job-page.js";
 import { createResumeApp } from "../dist/app.js";
 import { ResumeError } from "../dist/contracts.js";
+import { withStall } from "./stall.mjs";
 
 const PUBLIC = { address: "93.184.215.14", family: 4 };
 const duties = Array.from(
@@ -292,6 +293,21 @@ test("unusable pages fail with a paste fallback: sign-in walls, non-HTML, empty 
   await rejects(
     fetch("https://jobs.example.com/unknown"),
     "job_link_unavailable",
+  );
+});
+
+test("hostile markup is read in the worker, so it cannot stall other requests", async () => {
+  // Unclosed tags make the page regexes quadratic: about 1.5 s on a laptop.
+  const { fetch } = fetcher({
+    "https://jobs.example.com/slow": html("<script".repeat(6_000)),
+  });
+  const { value, error, stall } = await withStall(() =>
+    fetch("https://jobs.example.com/slow"),
+  );
+  assert.ok(stall < 500, `service thread stalled ${Math.round(stall)} ms`);
+  assert.ok(
+    value?.text || error?.code === "job_link_unreadable",
+    String(error),
   );
 });
 

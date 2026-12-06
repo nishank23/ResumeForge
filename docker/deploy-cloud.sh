@@ -23,6 +23,12 @@ deploy_release() {
   install -d -m 700 "$state"
   exec 9>"$state/deployment.lock"
   flock -n 9 || { echo 'Another VM deployment is running.' >&2; return 1; }
+  # Releases never edit the VM's Compose file. A changed file in the repository stops the release
+  # here, before any change, until an operator reviews the difference and installs the new file.
+  cmp -s "$bundle/compose.cloud.yaml" "$config" || {
+    echo 'compose.cloud.yaml in this release differs from the VM copy. Install the reviewed file first; release stopped before changes.' >&2
+    return 1
+  }
   export FORGE_PUBLIC_ORIGIN=https://resumeforge.sugarbuddyai.com
   local -a compose=(docker compose --env-file "$provider" -f "$config")
   local app_container web_container old_app old_web new_app new_web
